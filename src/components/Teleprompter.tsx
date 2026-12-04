@@ -491,19 +491,23 @@ export function Teleprompter({
         <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(5rem+env(safe-area-inset-top))] z-[60] mx-auto max-w-3xl max-h-[50dvh] overflow-y-auto">{notice}</div>
       )}
 
-      {/* ── Reading Guide Lines —— 中线两侧金色发光竖线标记阅读区（静态元素，滚动零开销） ── */}
-      <div
-        className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-        style={{ left: 'calc(0.75rem + env(safe-area-inset-left))' }}
-      >
-        <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
-      </div>
-      <div
-        className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-        style={{ right: 'calc(0.75rem + env(safe-area-inset-right))' }}
-      >
-        <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
-      </div>
+      {/* Hide reading guides while settings cover the viewport. */}
+      {!showSettings && (
+        <div data-reading-guides aria-hidden="true">
+          <div
+            className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
+            style={{ left: 'calc(0.75rem + env(safe-area-inset-left))' }}
+          >
+            <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
+          </div>
+          <div
+            className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
+            style={{ right: 'calc(0.75rem + env(safe-area-inset-right))' }}
+          >
+            <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
+          </div>
+        </div>
+      )}
 
       {/* ── Reading Viewport ── */}
       <div

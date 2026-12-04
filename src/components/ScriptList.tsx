@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Search, Plus, FileText, ArrowUpDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, X, FolderInput } from 'lucide-react';
+import { Plus, FileText, ArrowUpDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput } from 'lucide-react';
 import { Script, ScriptFilter } from '../types';
 import type { ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
@@ -54,7 +54,6 @@ function loadSort(): { sort: SortKey; asc: boolean } {
 }
 
 export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll }: Props) {
-  const [query, setQuery] = useState('');
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
@@ -120,15 +119,10 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   }, [scripts, sort, asc, charCounts, filmedIds]);
 
   const filtered = useMemo(() => {
-    let list = sorted;
-    if (filter.kind === 'starred') list = list.filter((s) => s.starred);
-    else if (filter.kind === 'folder') list = list.filter((s) => s.folder === filter.name);
-    const q = query.toLowerCase();
-    if (q) {
-      list = list.filter((s) => s.title.toLowerCase().includes(q) || s.content.toLowerCase().includes(q));
-    }
-    return list;
-  }, [sorted, filter, query]);
+    if (filter.kind === 'starred') return sorted.filter((script) => script.starred);
+    if (filter.kind === 'folder') return sorted.filter((script) => script.folder === filter.name);
+    return sorted;
+  }, [sorted, filter]);
 
   const selectAllVisible = useCallback(() => {
     setSelected(new Set(filtered.map((s) => s.id)));
@@ -303,35 +297,12 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       )}
 
       <main
-        className="mx-auto w-full max-w-5xl flex-1 py-8"
+        className="mx-auto w-full max-w-5xl flex-1 py-4"
         style={{
           paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',
         }}
       >
-        {/* 搜索行 — 全宽独立一行（对齐 iOS）；多选时让位多选栏 */}
-        {!selectMode && (
-          <div className="relative mb-3">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary" size={15} />
-            <input
-              placeholder="搜索标题或正文"
-              aria-label="搜索标题或正文"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-[var(--control-height)] w-full rounded-full border border-border bg-surface pl-10 pr-11 text-base text-white placeholder-white/30 transition-colors focus:border-accent/40 focus:outline-none"
-            />
-            {query && (
-              <button
-                onClick={() => setQuery('')}
-                aria-label="清除搜索"
-                className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-full text-secondary transition-colors hover:text-white/80"
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
-        )}
-
         {/* 多选操作栏：长按卡片进入；计数与「完成」在头部（对齐 iOS），此处只保留批量操作 */}
         {selectMode && (
           <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -362,7 +333,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
 
         {/* 筛选/排序双菜单（对齐 iOS）— 左：稿件范围+可见计数（自适应宽）；右端：排序依据+顺序 */}
         {!selectMode && scripts.length > 0 && (
-          <div className="mb-4 flex items-center gap-3">
+          <div className="mb-3 flex items-center gap-3">
             <div className="relative min-w-0">
               <button
                 ref={filterButtonRef}
@@ -451,13 +422,6 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <FileText size={40} className="mb-4 text-white/10" />
               <p className="text-sm text-text-muted">暂无稿件</p>
-            </div>
-          ) : query ? (
-            /* filtered-empty — search miss */
-            <div className="flex flex-col items-center justify-center py-24 text-center">
-              <Search size={40} className="mb-4 text-white/10" />
-              <p className="text-sm text-text-muted">未找到与「{query}」匹配的稿件</p>
-              <button onClick={() => setQuery('')} className="mt-3 min-h-11 rounded-full px-4 py-1.5 text-xs text-secondary transition-colors hover:bg-white/10 hover:text-white/60">清除搜索</button>
             </div>
           ) : (
             /* folder-empty — 该过滤条件下没有稿件（派生模型下很快被守卫弹回「全部」，兜底展示） */

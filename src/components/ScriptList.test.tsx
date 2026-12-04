@@ -110,13 +110,13 @@ describe('ScriptList', () => {
     expect(screen.getByText(/约00:02/)).toBeInTheDocument();
   });
 
-  it('搜索过滤（标题）', () => {
+  it('不再显示搜索框，直接展示稿件', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
-    fireEvent.change(screen.getByPlaceholderText('搜索标题或正文'), { target: { value: '视频' } });
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getByText('视频脚本')).toBeInTheDocument();
-    expect(screen.queryByText('会议发言')).toBeNull();
+    expect(screen.getByText('会议发言')).toBeInTheDocument();
   });
 
   it('新建按钮调用 onCreate', () => {
@@ -490,4 +490,21 @@ describe('带类型的稿件筛选', () => {
     expect(onFilterChange).toHaveBeenLastCalledWith({ kind: 'all' });
     expect(screen.getAllByTestId(/^content-/)).toHaveLength(2);
   });
+});
+
+
+it('分组按钮长按不会进入卡片多选，点击只打开分组弹层', () => {
+  vi.useFakeTimers();
+  try {
+    const onOpen = vi.fn();
+    render(<ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onMoveToFolder={() => {}} onOpen={onOpen} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />);
+    const button = screen.getAllByRole('button', { name: '移动到文件夹' })[0];
+    fireEvent.pointerDown(button, { clientX: 200, clientY: 100 });
+    act(() => vi.advanceTimersByTime(600));
+    fireEvent.pointerUp(button);
+    expect(screen.queryByText(/已选/)).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByRole('dialog', { name: '移动到文件夹' })).toBeInTheDocument();
+    expect(onOpen).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });

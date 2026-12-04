@@ -182,7 +182,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
       {/* Card content — slides on swipe */}
       <div
         data-testid={`content-${script.id}`}
-        className="relative px-4 pb-2.5 pt-3"
+        className="relative px-3 py-2"
         style={{
           transform: `translateX(${swipeX}px)`,
           background: swipeX !== 0 ? '#131316' : undefined,
@@ -190,79 +190,75 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
         }}
         onClick={handleCardClick}
       >
-        {/* Title Row */}
-        <div className="mb-1.5 flex items-start justify-between">
-          <div className="flex items-center gap-2 min-w-0">
-            {isFilmed && (
-              <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-green-500 text-[10px] font-semibold leading-none text-canvas">✓</span>
-            )}
-            <h3 className={`min-w-0 text-section-title ${isFilmed ? 'text-secondary line-through' : 'text-white'}`}>
-              <button
-                className="min-h-11 max-w-full truncate text-left"
-                aria-pressed={selectMode ? !!isSelected : undefined}
-                onClick={(event) => { event.stopPropagation(); handleCardClick(); }}
-              >{script.title}</button>
-            </h3>
-          </div>
-          {/* Action buttons — ghost 样式：默认无底色，悬停才现淡底（多选中隐藏让位给选择圈，保留占位避免卡片高度跳动） */}
-          <div data-card-action className={`flex shrink-0 gap-1 ml-2${selectMode ? ' invisible' : ''}`}>
+        <div className="flex min-h-11 items-center gap-2">
+          <h3 className={`min-w-0 flex-1 text-section-title ${isFilmed ? 'text-secondary line-through' : 'text-white'}`}>
             <button
-              onClick={(e) => { e.stopPropagation(); onEdit(script.id); }}
-              className="flex h-[var(--control-height)] min-w-11 items-center justify-center rounded-lg px-2.5 text-xs text-secondary transition-colors hover:bg-white/15 hover:text-white active:scale-[0.96]"
+              className="min-h-11 w-full truncate text-left"
+              title={script.title}
+              aria-pressed={selectMode ? !!isSelected : undefined}
+              onClick={(event) => { event.stopPropagation(); handleCardClick(); }}
+            >{script.title}</button>
+          </h3>
+          <div data-card-action className={`flex shrink-0 gap-1${selectMode ? ' invisible' : ''}`}>
+            <button
+              onClick={(event) => { event.stopPropagation(); onEdit(script.id); }}
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-white/10 hover:text-white"
               aria-label="编辑稿件"
             >
-              <Edit3 size={13} />
+              <Edit3 size={17} />
             </button>
             <button
               data-testid={`delete-${script.id}`}
-              onClick={(e) => { e.stopPropagation(); beginExit(); }}
-              className="flex h-[var(--control-height)] min-w-11 items-center justify-center rounded-lg px-2.5 text-xs text-accent/70 transition-colors hover:bg-accent/15 hover:text-accent active:scale-[0.96]"
+              onClick={(event) => { event.stopPropagation(); beginExit(); }}
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-red-500/10 hover:text-red-400"
               aria-label="删除稿件"
             >
-              <Trash2 size={13} />
+              <Trash2 size={17} />
             </button>
           </div>
         </div>
 
         {script.content && (
-          <p className={`mb-1.5 line-clamp-2 text-sm leading-relaxed text-secondary ${isFilmed ? 'line-through' : ''}`}>{script.content}</p>
+          <p className="line-clamp-2 text-sm leading-5 text-secondary">{script.content}</p>
         )}
 
-        {/* Meta row — T4 元信息（12px）：重量介于标题与正文之间 */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-meta text-secondary">
-          {isFilmed && swipeX === 0 && (
-            <span className="shrink-0 rounded-full border border-green-500/25 bg-green-500/15 px-2 py-0.5 text-green-400">已拍摄</span>
-          )}
-          <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-            {new Date(script.updatedAt).toLocaleDateString()}
-            <span className="text-white/15">|</span>
-            <span>{charCount}字</span>
-            <span className="ml-0.5 rounded-full bg-accent/15 px-2 py-0.5 font-medium tabular-nums text-accent">约{formatTime(estimateDurationSeconds(charCount, speed))}</span>
+        {/* Separate metadata from actions so status and folder names cannot create extra rows. */}
+        <footer className="mt-2 grid grid-cols-[minmax(0,1fr)_88px_44px] items-center gap-2">
+          <div className="min-w-0 space-y-0.5 text-meta leading-4">
+            <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+              <span className="shrink-0 text-secondary">{charCount}字</span>
+              <span aria-hidden="true" className="text-text-muted">·</span>
+              <span className="truncate tabular-nums text-accent">约{formatTime(estimateDurationSeconds(charCount, speed))}</span>
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-text-muted">
+              {isFilmed && <span className="shrink-0 font-medium text-green-400">已拍摄</span>}
+              <time className="truncate" dateTime={new Date(script.updatedAt).toISOString()}>{new Date(script.updatedAt).toLocaleDateString()}</time>
+            </div>
           </div>
-          <div data-card-action className={`ml-auto flex shrink-0 items-center gap-1.5${selectMode ? ' pointer-events-none opacity-30' : ''}`}>
-            <button
-              onClick={(e) => { e.stopPropagation(); onOpenFolderPicker?.(); }}
-              aria-label="移动到文件夹"
-              title={script.folder}
-              className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2 transition-colors hover:bg-white/10"
-            >
-              <Folder size={14} className={script.folder ? 'text-accent' : 'text-text-muted'} />
-              {script.folder && <span className="max-w-24 truncate text-secondary">{script.folder}</span>}
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); onToggleStar?.(); }}
-              aria-label={starred ? '取消星标' : '星标'}
-              aria-pressed={!!starred}
-              className="flex h-11 w-11 items-center justify-center rounded-full p-1.5 transition-colors hover:bg-white/10"
-            >
-              <Star
-                size={15}
-                className={starred ? 'text-accent' : 'text-text-muted hover:text-secondary'}
-                fill={starred ? 'currentColor' : 'none'}
-              />
-            </button>
-          </div>
-        </div>
+          <button
+            data-card-action
+            disabled={selectMode}
+            onClick={(event) => { event.stopPropagation(); onOpenFolderPicker?.(); }}
+            aria-label="移动到文件夹"
+            title={script.folder || '移动到文件夹'}
+            className="flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-white/5 px-2.5 text-sm text-secondary transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30"
+          >
+            <Folder size={20} className={`shrink-0 ${script.folder ? 'text-accent' : ''}`} />
+            <span className="truncate">{script.folder || '分组'}</span>
+          </button>
+          <button
+            data-card-action
+            disabled={selectMode}
+            onClick={(event) => { event.stopPropagation(); onToggleStar?.(); }}
+            aria-label={starred ? '取消星标' : '星标'}
+            aria-pressed={!!starred}
+            className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors disabled:pointer-events-none disabled:opacity-30 ${
+              starred ? 'border-accent/30 bg-accent/15 text-accent' : 'border-border bg-white/5 text-secondary hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Star size={20} fill={starred ? 'currentColor' : 'none'} />
+          </button>
+        </footer>
       </div>
     </div>
   );

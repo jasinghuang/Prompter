@@ -89,7 +89,7 @@ export function SettingsPanel({ open, notice, settings, onChange, onClose }: Pro
   return (
     <Dialog label="设置" onClose={onClose} drawer>
       {/* Drawer Panel — Header fixed, Body scrolls */}
-      <div className="relative flex h-full w-80 max-w-[85vw] flex-col border-l border-white/5 glass-surface" tabIndex={-1}>
+      <div className="relative flex h-full w-80 max-w-[85vw] flex-col border-l border-white/5 glass-surface">
         {/* Sticky Header */}
         <div className="shrink-0 flex items-center justify-between px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-3">
           <h2 className="flex items-center gap-2 text-page-title text-white">

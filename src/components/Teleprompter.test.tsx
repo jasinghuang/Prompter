@@ -376,3 +376,13 @@ it('播放时拖动正文会暂停，松手不误触恢复播放', () => {
   const calls = vi.mocked(useAutoScroll).mock.calls;
   expect(calls[calls.length - 1][0].running).toBe(false);
 });
+
+
+it('设置打开时隐藏阅读标线，关闭后恢复', () => {
+  renderTel();
+  expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
+  fireEvent.click(screen.getByLabelText('设置'));
+  expect(document.querySelector('[data-reading-guides]')).toBeNull();
+  fireEvent.click(screen.getByLabelText('关闭设置'));
+  expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
+});
