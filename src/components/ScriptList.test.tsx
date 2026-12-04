@@ -455,3 +455,39 @@ describe('ScriptList regressions', () => {
     }
   });
 });
+
+describe('带类型的稿件筛选', () => {
+  const data: Script[] = [
+    { id: 'a', title: 'all 文件夹文案', content: '', createdAt: 1, updatedAt: 1, folder: 'all' },
+    { id: 'b', title: 'starred 文件夹文案', content: '', createdAt: 1, updatedAt: 1, folder: 'starred' },
+    { id: 'c', title: '真正的星标文案', content: '', createdAt: 1, updatedAt: 1, starred: true },
+  ];
+  const props = { filmedIds: new Set<string>(), onToggleFilmed: vi.fn(), onOpen: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onCreate: vi.fn() };
+
+  it('名为 all / starred 的文件夹与系统全部/星标筛选彼此独立', () => {
+    render(<ScriptList {...props} scripts={data} />);
+    const pick = (name: string) => {
+      fireEvent.click(screen.getByLabelText('筛选'));
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    };
+    pick('all');
+    expect(screen.getAllByTestId(/^content-/).map((element) => element.dataset.testid)).toEqual(['content-a']);
+    pick('全部稿件');
+    expect(screen.getAllByTestId(/^content-/)).toHaveLength(3);
+    pick('starred');
+    expect(screen.getAllByTestId(/^content-/).map((element) => element.dataset.testid)).toEqual(['content-b']);
+    pick('星标稿件');
+    expect(screen.getAllByTestId(/^content-/).map((element) => element.dataset.testid)).toEqual(['content-c']);
+  });
+
+  it('当前文件夹消失后退回全部，回调输出带 kind 的筛选值', () => {
+    const onFilterChange = vi.fn();
+    const { rerender } = render(<ScriptList {...props} scripts={data} onFilterChange={onFilterChange} />);
+    fireEvent.click(screen.getByLabelText('筛选'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'all' }));
+    expect(onFilterChange).toHaveBeenLastCalledWith({ kind: 'folder', name: 'all' });
+    rerender(<ScriptList {...props} scripts={[data[1], data[2]]} onFilterChange={onFilterChange} />);
+    expect(onFilterChange).toHaveBeenLastCalledWith({ kind: 'all' });
+    expect(screen.getAllByTestId(/^content-/)).toHaveLength(2);
+  });
+});

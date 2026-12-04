@@ -1,6 +1,7 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Search, Plus, FileText, ArrowUpDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, X, FolderInput } from 'lucide-react';
-import { Script } from '../types';
+import { Script, ScriptFilter } from '../types';
+import type { ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
 import { SwipeableCard } from './SwipeableCard';
 import { DropdownMenu } from './DropdownMenu';
@@ -8,14 +9,15 @@ import { Dialog } from './Dialog';
 
 interface Props {
   scripts: Script[];
+  notice?: ReactNode;
   filmedIds: Set<string>;
   /** 滚动速度（字/分），卡片据此显示预计口播时长 */
   speed?: number;
   /** 最近打开的稿件 id：其卡片保持金边微光，返回列表时一眼定位 */
   highlightId?: string | null;
   /** 受控过滤器（App 持有，进入播放页返回后仍停留在原文件夹）；不传则组件内部管理 */
-  filter?: Filter;
-  onFilterChange?: (f: Filter) => void;
+  filter?: ScriptFilter;
+  onFilterChange?: (f: ScriptFilter) => void;
   onOpen: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
@@ -29,8 +31,6 @@ interface Props {
 }
 
 type SortKey = 'date' | 'title' | 'chars';
-/** 列表过滤器：all = 全部 / starred = 星标 / 其余值 = 文件夹名 */
-export type Filter = 'all' | 'starred' | string;
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'date', label: '日期' },
@@ -53,16 +53,16 @@ function loadSort(): { sort: SortKey; asc: boolean } {
   return { sort: 'date', asc: false };
 }
 
-export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll }: Props) {
+export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll }: Props) {
   const [query, setQuery] = useState('');
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
   const [confirmClear, setConfirmClear] = useState(false);
   // 文件夹/星标过滤与移动弹层（受控：App 传入时跨视图保持，否则内部管理）
-  const [innerFilter, setInnerFilter] = useState<Filter>('all');
+  const [innerFilter, setInnerFilter] = useState<ScriptFilter>({ kind: 'all' });
   const filter = filterProp ?? innerFilter;
-  const setFilter = useCallback((f: Filter) => {
+  const setFilter = useCallback((f: ScriptFilter) => {
     setInnerFilter(f);
     onFilterChange?.(f);
   }, [onFilterChange]);
@@ -82,7 +82,7 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
   const sortButtonRef = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
 
-  const filterTitle = filter === 'all' ? '全部稿件' : filter === 'starred' ? '星标稿件' : filter;
+  const filterTitle = filter.kind === 'all' ? '全部稿件' : filter.kind === 'starred' ? '星标稿件' : filter.name;
 
   // Layout coordinates exclude in-flight transforms, so interrupted sorting cannot feed back into itself.
   const cardEls = useRef(new Map<string, HTMLDivElement>());
@@ -103,8 +103,8 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
 
   // 当前过滤的文件夹已无稿件（派生模型下空文件夹不存在）→ 回到「全部」
   useEffect(() => {
-    if (filter !== 'all' && filter !== 'starred' && !folders.includes(filter)) setFilter('all');
-  }, [folders, filter]);
+    if (filter.kind === 'folder' && !folders.includes(filter.name)) setFilter({ kind: 'all' });
+  }, [folders, filter, setFilter]);
 
   const sorted = useMemo(() => {
     const list = [...scripts];
@@ -121,8 +121,8 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
 
   const filtered = useMemo(() => {
     let list = sorted;
-    if (filter === 'starred') list = list.filter((s) => s.starred);
-    else if (filter !== 'all') list = list.filter((s) => s.folder === filter);
+    if (filter.kind === 'starred') list = list.filter((s) => s.starred);
+    else if (filter.kind === 'folder') list = list.filter((s) => s.folder === filter.name);
     const q = query.toLowerCase();
     if (q) {
       list = list.filter((s) => s.title.toLowerCase().includes(q) || s.content.toLowerCase().includes(q));
@@ -219,10 +219,11 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
 
   // 恢复滚动位置
   useEffect(() => {
-    const saved = localStorage.getItem(SCROLL_KEY);
+    let saved: string | null;
+    try { saved = localStorage.getItem(SCROLL_KEY); } catch { return; }
     if (!saved) return;
-    const y = parseInt(saved, 10);
-    if (isNaN(y) || y <= 0) return;
+    const y = Number(saved);
+    if (!Number.isFinite(y) || y <= 0) return;
     const raf = requestAnimationFrame(() => window.scrollTo(0, y));
     return () => cancelAnimationFrame(raf);
   }, []);
@@ -293,6 +294,13 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
           </div>
         </div>
       </header>
+
+      {notice && (
+        <div className="mx-auto w-full max-w-5xl pt-4" style={{
+          paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
+          paddingRight: 'calc(1rem + env(safe-area-inset-right))',
+        }}>{notice}</div>
+      )}
 
       <main
         className="mx-auto w-full max-w-5xl flex-1 py-8"
@@ -377,14 +385,14 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
                   <MenuOption
                     icon={<FileText size={15} />}
                     label="全部稿件"
-                    checked={filter === 'all'}
-                    onClick={() => { setFilter('all'); setMenu(null); }}
+                    checked={filter.kind === 'all'}
+                    onClick={() => { setFilter({ kind: 'all' }); setMenu(null); }}
                   />
                   <MenuOption
                     icon={<Star size={15} />}
                     label="星标稿件"
-                    checked={filter === 'starred'}
-                    onClick={() => { setFilter('starred'); setMenu(null); }}
+                    checked={filter.kind === 'starred'}
+                    onClick={() => { setFilter({ kind: 'starred' }); setMenu(null); }}
                   />
                   {folders.length > 0 && (
                     <>
@@ -395,8 +403,8 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
                           key={f}
                           icon={<Folder size={15} />}
                           label={f}
-                          checked={filter === f}
-                          onClick={() => { setFilter(f); setMenu(null); }}
+                          checked={filter.kind === 'folder' && filter.name === f}
+                          onClick={() => { setFilter({ kind: 'folder', name: f }); setMenu(null); }}
                         />
                       ))}
                     </>
@@ -456,9 +464,9 @@ export function ScriptList({ scripts, filmedIds, speed, highlightId, filter: fil
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <Folder size={40} className="mb-4 text-white/10" />
               <p className="text-sm text-text-muted">
-                {filter === 'starred' ? '还没有星标稿件，点击卡片右下角的星标收藏' : `「${filter}」中没有稿件`}
+                {filter.kind === 'starred' ? '还没有星标稿件，点击卡片右下角的星标收藏' : `「${filterTitle}」中没有稿件`}
               </p>
-              <button onClick={() => setFilter('all')} className="mt-3 min-h-11 rounded-full px-4 py-1.5 text-xs text-secondary transition-colors hover:bg-white/10 hover:text-white/60">查看全部</button>
+              <button onClick={() => setFilter({ kind: 'all' })} className="mt-3 min-h-11 rounded-full px-4 py-1.5 text-xs text-secondary transition-colors hover:bg-white/10 hover:text-white/60">查看全部</button>
             </div>
           )
         ) : (

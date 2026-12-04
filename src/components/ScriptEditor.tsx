@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronLeft, Folder, Plus, Scissors } from 'lucide-react';
 import { Script, SplitMode } from '../types';
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
@@ -13,6 +13,7 @@ const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
 
 interface Props {
   script: Script;
+  notice?: ReactNode;
   /** 当前稿件所在文件夹（undefined = 未分组） */
   folder?: string;
   /** 全部文件夹（App 从稿件派生传入） */
@@ -31,6 +32,7 @@ interface Props {
 
 export function ScriptEditor({
   script,
+  notice,
   folder,
   folders,
   onFolderChange,
@@ -101,6 +103,8 @@ export function ScriptEditor({
             className="min-w-0 flex-1 border-b border-white/5 bg-transparent py-3 text-page-title text-white placeholder-white/30 transition-colors focus:border-accent focus:outline-none"
           />
         </div>
+
+        {notice && <div className="py-3">{notice}</div>}
 
         {/* Toolbar: Folder 分组（新建稿件时决定归入哪个文件夹） */}
         <div className="flex items-center gap-2 border-b border-white/5 py-2.5">

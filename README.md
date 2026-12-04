@@ -68,7 +68,7 @@ PWA 仓库及访问地址沿用原来的 `Prompter` 名称。本地稿件按浏�
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 206 个单元测试
+npm test         # 236 个单元测试
 npm run typecheck # TypeScript 类型检查
 npm run build    # 输出 dist/（单文件 HTML）
 ```
@@ -137,13 +137,16 @@ Push 到 `main` 自动通过 GitHub Actions 部署到 GitHub Pages。
 
 ## 数据存储
 
-全部存 `localStorage`，不跨设备同步：
+全部存 `localStorage`，不跨设备同步。稿件、设置或已拍摄标记保存失败时会保留页面中的修改并提示重试；保存成功后提示消失。读取异常数据时会先加载可读取的内容，修复保存前保留原始备份。初始读取不会直接覆盖原存档。
+
+存储键：
 
 | Key | 内容 |
 |-----|------|
 | `prompter_scripts` | 稿件列表（含 `starred` / `folder` 字段） |
 | `prompter_settings` | 提词设置 |
 | `prompter_filmed` | 已拍摄稿件 id |
+| `prompter_scripts_recovery` / `prompter_settings_recovery` / `prompter_filmed_recovery` | 各类数据最近一次修复前的原始备份 |
 | `prompter_pos_{id}` | 每篇阅读进度（字 index，缩放后仍准确） |
 | `prompter_sort` | 排序偏好 |
 | `prompter_scroll` | 列表滚动位置 |

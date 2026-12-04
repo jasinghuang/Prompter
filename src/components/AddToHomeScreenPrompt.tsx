@@ -11,7 +11,8 @@ export function AddToHomeScreenPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
-    const dismissed = localStorage.getItem(ATTS_DISMISSED_KEY) === '1';
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(ATTS_DISMISSED_KEY) === '1'; } catch { /* The install hint does not require persistence. */ }
     if (detectIOS() && !dismissed && !detectStandalone()) {
       setShow(true);
     }
@@ -26,7 +27,7 @@ export function AddToHomeScreenPrompt() {
   }, []);
 
   const dismiss = () => {
-    localStorage.setItem(ATTS_DISMISSED_KEY, '1');
+    try { localStorage.setItem(ATTS_DISMISSED_KEY, '1'); } catch { /* Dismissing still works for this session. */ }
     setShow(false);
   };
 

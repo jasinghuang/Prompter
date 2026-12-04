@@ -1,30 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { loadFilmed, saveFilmed } from './storage';
+import { useStoredState } from './useStoredState';
 
-const FILMED_KEY = 'prompter_filmed';
-
-function loadFilmed(): Set<string> {
-  try {
-    const raw = localStorage.getItem(FILMED_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed);
-  } catch {
-    return new Set();
-  }
+function mergeFilmed(stored: Set<string>, initial: Set<string>, edited: Set<string>): Set<string> {
+  return new Set([...stored].filter((id) => !initial.has(id) || edited.has(id)).concat([...edited]));
 }
 
 export function useFilmed() {
-  const [filmedIds, setFilmedIds] = useState<Set<string>>(() => loadFilmed());
-
-  // 集中持久化：与 useScripts/useSettings 一致，避免在 setState updater 内做副作用
-  useEffect(() => {
-    try {
-      localStorage.setItem(FILMED_KEY, JSON.stringify([...filmedIds]));
-    } catch {
-      /* noop */
-    }
-  }, [filmedIds]);
+  const { value: filmedIds, setValue: setFilmedIds, persistence } = useStoredState(loadFilmed, saveFilmed, mergeFilmed);
 
   const markFilmed = useCallback((id: string) => {
     setFilmedIds((prev) => {
@@ -59,5 +42,5 @@ export function useFilmed() {
 
   const isFilmed = useCallback((id: string) => filmedIds.has(id), [filmedIds]);
 
-  return { filmedIds, isFilmed, markFilmed, toggleFilmed, clearStale };
+  return { filmedIds, persistence, isFilmed, markFilmed, toggleFilmed, clearStale };
 }

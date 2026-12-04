@@ -194,3 +194,31 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByText('撤销删除')).toBeNull(), { timeout: 3000 });
   });
 });
+
+it.each(['all', 'starred'])('文件夹名 %s 不与系统筛选冲突，播放往返后保留过滤范围', (folder) => {
+  localStorage.setItem('prompter_onboarded', '1');
+  localStorage.setItem('prompter_scripts', JSON.stringify([
+    { id: '1', title: '当前文件夹', content: '正文', createdAt: 1, updatedAt: 1, folder },
+    { id: '2', title: '其他稿件', content: '', createdAt: 1, updatedAt: 1, starred: true },
+  ]));
+  render(<App />);
+  fireEvent.click(screen.getByLabelText('筛选'));
+  fireEvent.click(screen.getByRole('menuitemradio', { name: folder }));
+  expect(screen.queryByText('其他稿件')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '当前文件夹' }));
+  fireEvent.click(screen.getByLabelText('返回'));
+  expect(screen.getByLabelText('筛选')).toHaveTextContent(folder);
+  expect(screen.queryByText('其他稿件')).toBeNull();
+});
+
+it.each([
+  ['NaN', '0'], ['-1', '0'], ['12oops', '0'], ['Infinity', '0'], ['1.5', '0'], ['999', '1'],
+])('阅读进度 %s 被校验并限定到正文的码点范围', (position, expected) => {
+  localStorage.setItem('prompter_onboarded', '1');
+  localStorage.setItem('prompter_scripts', JSON.stringify([{ id: '1', title: '进度校验', content: '😀乙', createdAt: 1, updatedAt: 1 }]));
+  localStorage.setItem('prompter_pos_1', position);
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: '进度校验' }));
+  fireEvent.click(screen.getByLabelText('返回'));
+  expect(localStorage.getItem('prompter_pos_1')).toBe(expected);
+});

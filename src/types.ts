@@ -1,3 +1,5 @@
+export type ScriptFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'folder'; name: string };
+
 export interface Script {
   id: string;
   title: string;

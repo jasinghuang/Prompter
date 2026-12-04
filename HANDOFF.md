@@ -12,7 +12,7 @@
 
 在本目录运行 `npm ci`、`npm test`、`npm run build`。GitHub Actions 从 `main` 部署 `dist/`。
 
-仓库改名涉及 Vite `base`、manifest 的 `start_url` / `scope`、Service Worker 预缓存路径和 README 地址；修改时须一起核对。应用的 SW 注册路径由 `import.meta.env.BASE_URL` 派生。缓存版本为 `prompter-v4`。
+仓库改名涉及 Vite `base`、manifest 的 `start_url` / `scope`、Service Worker 预缓存路径和 README 地址；修改时须一起核对。应用的 SW 注册路径由 `import.meta.env.BASE_URL` 派生。缓存版本为 `prompter-v5`。
 
 `vite-plugin-singlefile` 的默认配置会把实际 `base` 改成 `./`，因此注册路径最终相对于当前页面解析。`npm run preview` 在本机根路径提供文件，不能用其 SPA 回退结果证明生产子路径中的 manifest 或 SW 可用；应在真正的 `/Prompter/` 静态目录下验证。
 
@@ -41,3 +41,16 @@ PWA 已恢复原来的 `Prompter` 仓库名称及 `/Prompter/` 访问路径。�
 - 颜色与字阶由 index.css 的 Tailwind theme tokens 管理；控件最小高度统一为 control-height=44px，不再使用三个相同值的控件层级变量。选中状态保留静态提示，去掉卡片呼吸光晕和依赖 DOM 测量的分段控件白块动画。
 - 2026-12-04 验收：27 个测试文件、206 项测试；npm run typecheck、npm run build 通过。Chrome 检查 320×568、375×667、844×390、1024×768、1440×900，覆盖菜单、文件夹、编辑、弹层焦点、长稿播放、减少动态效果。生产子目录 /Prompter/ 中的 SW v4、manifest、离线重载与本地稿件保留通过。
 - iOS Safari / 主屏 PWA 真机闪屏、刘海安全区、软键盘及最大系统字号尚未实测，不应把桌面 Chrome 验证写成真机问题全部解决。详细审查见 docs/code-review-2026-12-04.md。
+
+
+## 2026-12-04：存储失败反馈、数据校验与筛选类型
+
+- `storage.ts` 的 loadScripts / loadSettings / loadFilmed 返回 Loaded<T>（value、issue、原始 raw）；save 函数返回 quota / unavailable / null。所有核心数据经 useStoredState 统一处理，保存失败保留内存值，重试始终使用最新值，三个数据域的错误独立。
+- 禁止在挂载时回写读取结果。StrictMode、损坏 JSON、部分清洗数据、存储拒绝读取都可能把默认值误写回原存档。首次挂载跳过写入；仅实际变更或显式修复才保存。
+- 修复写入前，先把原始文本写到对应 `<key>_recovery`（scripts / settings / filmed）；每类保留最近一次修复前的原始备份。备份失败就中止主记录写入，不为腾空间清空网站数据。成功后后续普通修改不重复备份。
+- 读取权限恢复时，未编辑则重新读取；已编辑则把新稿件、修改过的设置字段、拍摄标记变化与之前无法读取的数据合并，先备份再保存。不要直接把空状态/默认设置覆盖到恢复可读的存档。
+- App 只有在稿件读取可信、当前版本成功落库后才 clearStale，否则读取失败的空列表或未保存的删除会误清理已有拍摄标记。isSaved() 读取当前值与已保存值的引用，必须在清理 effect 中检查，不能在 render 时预先计算，否则会读到保存 effect 运行前的旧状态。beforeunload 在列表页有保存错误时也生效；移动端系统强退仍无法保证拦截，提示中明确当前修改仅在页面中。
+- StorageNotice 放在列表和编辑页的内容流中；提词页的错误提示在正文上层，打开设置后移入原生 dialog 内，避免被 top layer 遮住。普通读取异常和保存失败均有明确重试入口；安装引导、列表滚动位置等辅助存储也捕获访问异常，避免全局拒绝存储时仍然崩溃。
+- 稿件数据仅接受文本正文，保留可读取内容，修复缺失/重复 id 和标题，校验日期与可选字段。设置白名单合并默认值，校验数值范围/精度和布尔/枚举类型；旧版缺少字段可兼容，废弃字段不再进入运行时。阅读进度按非负整数和正文码点长度限制。
+- 筛选改为 types.ts 中的 ScriptFilter 联合类型：{kind:'all'} / {kind:'starred'} / {kind:'folder',name:string}；不再用文件夹名充当系统枚举，all/starred 文件夹往返播放后仍保持范围。
+- 验收：28 个测试文件、236 项通过，npm run typecheck、npm run build 通过；Chrome 320×568 / 375×667 / 844×390 模拟满额、权限拒绝、修复备份和重试，验证错误在设置抽屉中可见、重载保留最新稿件，读取恢复后旧稿件与新稿合并。未增加依赖，离线缓存升级 v5；生产子目录 /Prompter/ 验证修复备份、保存失败重试与离线重载。

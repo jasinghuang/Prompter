@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { Script } from '../types';
 import { loadScripts, saveScripts } from './storage';
+import { useStoredState } from './useStoredState';
+
+function mergeScripts(stored: Script[], _initial: Script[], edited: Script[]): Script[] {
+  const editedIds = new Set(edited.map((script) => script.id));
+  return [...edited, ...stored.filter((script) => !editedIds.has(script.id))];
+}
 
 export function useScripts() {
-  const [scripts, setScripts] = useState<Script[]>(() => loadScripts());
-
-  useEffect(() => {
-    saveScripts(scripts);
-  }, [scripts]);
+  const { value: scripts, setValue: setScripts, persistence } = useStoredState(loadScripts, saveScripts, mergeScripts);
 
   const addScript = useCallback(() => {
     const now = Date.now();
@@ -75,5 +77,5 @@ export function useScripts() {
     return s.id;
   }, []);
 
-  return { scripts, addScript, updateContent, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript };
+  return { scripts, persistence, addScript, updateContent, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript };
 }

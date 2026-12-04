@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Camera, ChevronLeft, CircleCheck, Pause, Play, SlidersHorizontal } from 'lucide-react';
 import { Script, TeleprompterSettings } from '../types';
 import { countReadableChars } from '../lib/tokens';
@@ -17,6 +17,7 @@ import { CameraMirror } from './CameraMirror';
 
 interface Props {
   script: Script;
+  notice?: ReactNode;
   settings: TeleprompterSettings;
   index: number;
   onIndexChange: (i: number) => void;
@@ -48,6 +49,7 @@ function markOnboarded(): void {
 
 export function Teleprompter({
   script,
+  notice,
   settings,
   index,
   onIndexChange,
@@ -485,6 +487,10 @@ export function Teleprompter({
         </div>
       </div>
 
+      {!showSettings && notice && (
+        <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(5rem+env(safe-area-inset-top))] z-[60] mx-auto max-w-3xl max-h-[50dvh] overflow-y-auto">{notice}</div>
+      )}
+
       {/* ── Reading Guide Lines —— 中线两侧金色发光竖线标记阅读区（静态元素，滚动零开销） ── */}
       <div
         className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
@@ -584,6 +590,7 @@ export function Teleprompter({
 
       {/* ── Settings Panel ── */}
       <SettingsPanel
+        notice={notice}
         open={showSettings}
         settings={settings}
         onChange={onChangeSettings}

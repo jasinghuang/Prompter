@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Settings, X, Type, AlignJustify, FlipHorizontal, Gauge, MoveHorizontal, Move, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import { TeleprompterSettings, TextAlign, FONT_SIZE_MIN, FONT_SIZE_MAX, LETTER_SPACING_MIN, LETTER_SPACING_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, PADDING_MIN, PADDING_MAX } from '../types';
 import { SPEED_MIN, SPEED_MAX } from '../lib/speed';
@@ -6,6 +7,7 @@ import { Dialog } from './Dialog';
 
 interface Props {
   open: boolean;
+  notice?: ReactNode;
   settings: TeleprompterSettings;
   onChange: (patch: Partial<TeleprompterSettings>) => void;
   onClose: () => void;
@@ -81,7 +83,7 @@ const ALIGN_OPTIONS: { value: TextAlign; Icon: typeof AlignLeft; label: string }
   { value: 'right', Icon: AlignRight, label: '右对齐' },
 ];
 
-export function SettingsPanel({ open, settings, onChange, onClose }: Props) {
+export function SettingsPanel({ open, notice, settings, onChange, onClose }: Props) {
   if (!open) return null;
 
   return (
@@ -104,6 +106,7 @@ export function SettingsPanel({ open, settings, onChange, onClose }: Props) {
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6">
+          {notice}
           <Slider
             label="字号"
             icon={<Type size={16} />}

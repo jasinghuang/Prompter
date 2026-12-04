@@ -1,14 +1,15 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { ScriptList, type Filter } from './components/ScriptList';
+import { ScriptList } from './components/ScriptList';
+import { StorageNotice } from './components/StorageNotice';
 import { ScriptEditor } from './components/ScriptEditor';
 import { Teleprompter } from './components/Teleprompter';
 import { AddToHomeScreenPrompt } from './components/AddToHomeScreenPrompt';
 import { useScripts } from './store/useScripts';
 import { useSettings } from './store/useSettings';
 import { useFilmed } from './store/useFilmed';
-import { Script } from './types';
+import { Script, ScriptFilter } from './types';
 import { splitByParagraphs, splitByKeyword } from './lib/split';
 
 type View = 'list' | 'prompter' | 'editor';
@@ -29,7 +30,8 @@ interface UndoableDelete {
 function loadPosition(id: string): number {
   try {
     const v = localStorage.getItem(POS_KEY + id);
-    return v ? parseInt(v, 10) : 0;
+    const index = v === null ? 0 : Number(v);
+    return Number.isSafeInteger(index) && index >= 0 ? index : 0;
   } catch { return 0; }
 }
 
@@ -38,21 +40,29 @@ function savePosition(id: string, index: number) {
 }
 
 export default function App() {
-  const { scripts, addScript, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript } = useScripts();
-  const { settings, updateSettings } = useSettings();
-  const { filmedIds, markFilmed, toggleFilmed, clearStale } = useFilmed();
+  const { scripts, addScript, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript, persistence: scriptsPersistence } = useScripts();
+  const { settings, updateSettings, persistence: settingsPersistence } = useSettings();
+  const { filmedIds, markFilmed, toggleFilmed, clearStale, persistence: filmedPersistence } = useFilmed();
 
   const [view, setView] = useState<View>('list');
   const [activeId, setActiveId] = useState<string | null>(null);
   // 最近打开的稿件：返回列表时其卡片保持高亮，一眼找回位置（会话级）
   const [lastOpenedId, setLastOpenedId] = useState<string | null>(null);
   // 列表过滤器提升到 App：进播放页返回后仍停留在原文件夹（会话级）
-  const [listFilter, setListFilter] = useState<Filter>('all');
+  const [listFilter, setListFilter] = useState<ScriptFilter>({ kind: 'all' });
   // 提词器当前阅读位置（受控，退出播放时保存）
   const [prompterIndex, setPrompterIndex] = useState(0);
   // 删除撤销：快照 + 2 秒展示窗口
   const [undoable, setUndoable] = useState<UndoableDelete | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const storageItems = [
+    { label: '稿件', ...scriptsPersistence },
+    { label: '设置', ...settingsPersistence },
+    { label: '已拍摄标记', ...filmedPersistence },
+  ];
+  const hasUnsavedChanges = storageItems.some((item) => item.saveError !== null);
+  const notice = storageItems.some((item) => item.readIssue || item.saveError) ? <StorageNotice items={storageItems} /> : null;
 
   const active = scripts.find((s) => s.id === activeId) ?? null;
 
@@ -96,25 +106,28 @@ export default function App() {
 
   // 清理已删除稿件的 filmed 残留 id
   useEffect(() => {
-    clearStale(scripts.map((s) => s.id));
-  }, [scripts, clearStale]);
+    // Script persistence runs first; failed deletions must not remove markers from the existing archive.
+    if (!scriptsPersistence.readIssue && scriptsPersistence.isSaved()) clearStale(scripts.map((s) => s.id));
+  }, [scripts, clearStale, scriptsPersistence.readIssue, scriptsPersistence.saveError, scriptsPersistence.isSaved]);
 
   // 编辑/提词中防误退出（桌面端有效，移动端受限）
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (view !== 'list') {
+      if (view !== 'list' || hasUnsavedChanges) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [view]);
+  }, [view, hasUnsavedChanges]);
 
   const openPrompter = (id: string) => {
     setActiveId(id);
     setLastOpenedId(id);
-    setPrompterIndex(loadPosition(id));
+    const content = scripts.find((script) => script.id === id)?.content ?? '';
+    const lastIndex = Math.max(0, Array.from(content).length - 1);
+    setPrompterIndex(Math.min(loadPosition(id), lastIndex));
     setView('prompter');
   };
 
@@ -144,6 +157,7 @@ export default function App() {
     return (
       <>
         <Teleprompter
+          notice={notice}
           script={active}
           settings={settings}
           index={prompterIndex}
@@ -160,6 +174,7 @@ export default function App() {
   if (view === 'editor' && active) {
     return (
       <ScriptEditor
+        notice={notice}
         script={active}
         folder={active.folder}
         folders={folders}
@@ -180,6 +195,7 @@ export default function App() {
   return (
     <>
       <ScriptList
+        notice={notice}
         scripts={scripts}
         filmedIds={filmedIds}
         speed={settings.scrollSpeed}
