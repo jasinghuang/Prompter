@@ -12,7 +12,7 @@
 
 在本目录运行 `npm ci`、`npm test`、`npm run build`。GitHub Actions 从 `main` 部署 `dist/`。
 
-仓库改名涉及 Vite `base`、manifest 的 `start_url` / `scope`、Service Worker 预缓存路径和 README 地址；修改时须一起核对。应用的 SW 注册路径由 `import.meta.env.BASE_URL` 派生。缓存版本为 `prompter-v3`。
+仓库改名涉及 Vite `base`、manifest 的 `start_url` / `scope`、Service Worker 预缓存路径和 README 地址；修改时须一起核对。应用的 SW 注册路径由 `import.meta.env.BASE_URL` 派生。缓存版本为 `prompter-v4`。
 
 `vite-plugin-singlefile` 的默认配置会把实际 `base` 改成 `./`，因此注册路径最终相对于当前页面解析。`npm run preview` 在本机根路径提供文件，不能用其 SPA 回退结果证明生产子路径中的 manifest 或 SW 可用；应在真正的 `/Prompter/` 静态目录下验证。
 
@@ -30,3 +30,14 @@ PWA 已恢复原来的 `Prompter` 仓库名称及 `/Prompter/` 访问路径。�
 - 生产构建通过；单文件 HTML 约 323 kB，gzip 约 92 kB。
 - GitHub Pages 部署成功，新地址的 HTML、manifest scope、SW 和全部 manifest 图标均已通过线上 HTTP 核验。
 - 拆分前 Git bundle、原始引用和清理清单位于本机 `~/.codex/backups/prompter-split-2026-11-14/`，不随项目发布。
+
+
+## 2026-12-04：菜单越界、渲染稳定性与 UI 统一
+
+- 排序按钮在右侧时不能用 `left: 0` 展开菜单。筛选和排序统一走 `DropdownMenu`：Portal + fixed 定位，按 visualViewport 计算边界、上下空间与可滚动高度，支持方向键、Escape 和焦点返回。聚焦必须发生在定位可见之后。
+- FLIP 不能在每次渲染时读取 `getBoundingClientRect()` 并覆盖 transform：该值包含尚未结束的动画，会把中间位置带入下一次动画。现仅在列表数据变化时读取不含 transform 的 offset 坐标，先批量读，再用可取消的 Web Animations 动画；减少动态效果时跳过。
+- 阅读位置只用 ref 保存。不要恢复未用于显示的 activeIndex state，否则跨行会重渲染整页。布局变化时缓存行中心，滚动帧二分查找；scrollTop 的浏览器取整值不能覆盖每帧的亚像素累积。手动拖动暂停播放，避免手势与自动滚动争抢位置。
+- 所有模态面板复用原生 `Dialog`，保留浏览器焦点限制和 Escape 行为；不要重新叠加 backdrop-filter。设置和底栏滑块共用 range-input，隐藏控件用 inert 阻止键盘误入。
+- 颜色与字阶由 index.css 的 Tailwind theme tokens 管理；控件最小高度统一为 control-height=44px，不再使用三个相同值的控件层级变量。选中状态保留静态提示，去掉卡片呼吸光晕和依赖 DOM 测量的分段控件白块动画。
+- 2026-12-04 验收：27 个测试文件、206 项测试；npm run typecheck、npm run build 通过。Chrome 检查 320×568、375×667、844×390、1024×768、1440×900，覆盖菜单、文件夹、编辑、弹层焦点、长稿播放、减少动态效果。生产子目录 /Prompter/ 中的 SW v4、manifest、离线重载与本地稿件保留通过。
+- iOS Safari / 主屏 PWA 真机闪屏、刘海安全区、软键盘及最大系统字号尚未实测，不应把桌面 Chrome 验证写成真机问题全部解决。详细审查见 docs/code-review-2026-12-04.md。

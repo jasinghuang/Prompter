@@ -23,11 +23,11 @@ export function Toggle({ checked, onChange, label, icon }: Props) {
         aria-label={label}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-6 w-12 rounded-full ${checked ? 'bg-[#D4A432]' : 'bg-white/10'}`}
+        className={`relative h-11 w-12 rounded-full before:absolute before:inset-x-0 before:top-2.5 before:h-6 before:rounded-full ${checked ? 'before:bg-accent' : 'before:bg-white/10'}`}
         style={{ transition: 'background-color 0.2s ease' }}
       >
         <span
-          className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+          className={`absolute left-0.5 top-3 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
             checked ? 'translate-x-6' : 'translate-x-0'
           }`}
         />

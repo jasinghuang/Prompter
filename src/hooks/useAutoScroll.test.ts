@@ -80,3 +80,12 @@ describe('useAutoScroll', () => {
     expect(onTick).toHaveBeenLastCalledWith(50);
   });
 });
+
+it('后台恢复的大帧间隔不跳过稿件或直接读完', () => {
+  const vp = makeViewport();
+  const onReachEnd = vi.fn();
+  renderHook(() => useAutoScroll({ running: true, pxPerSec: 100, getViewport: () => vp, getMaxOffset: () => 100, onTick: () => {}, onReachEnd }));
+  tickFrames(1, 5000);
+  expect(vp.scrollTop).toBeLessThan(10);
+  expect(onReachEnd).not.toHaveBeenCalled();
+});

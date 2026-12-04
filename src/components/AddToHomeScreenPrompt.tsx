@@ -41,25 +41,25 @@ export function AddToHomeScreenPrompt() {
   const isIOS = detectIOS();
 
   return (
-    <div className="fixed bottom-5 left-1/2 z-[90] flex w-[92vw] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/5 bg-white/10 backdrop-blur-xl p-4">
+    <div className="glass-surface fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[90] flex w-[92vw] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/5 p-4">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgba(212,164,50,0.12)]">
-        <Share size={18} className="text-[#D4A432]" />
+        <Share size={18} className="text-accent" />
       </div>
-      <div className="flex-1 text-sm leading-snug text-white/50">
+      <div className="flex-1 text-sm leading-snug text-secondary">
         {isIOS
           ? '点 Safari 底部「分享」→「添加到主屏幕」，以后像 App 一样全屏打开'
           : '安装到主屏幕，以后全屏打开'}
       </div>
       <button
         onClick={isIOS ? dismiss : install}
-        className="flex h-11 shrink-0 items-center justify-center rounded-full bg-[#D4A432] px-4 text-xs font-bold text-[#0A0A0B] active:scale-[0.97]"
+        className="flex h-11 shrink-0 items-center justify-center rounded-full bg-accent px-4 text-xs font-semibold text-canvas active:scale-[0.97]"
       >
         {isIOS ? '知道' : '安装'}
       </button>
       <button
         onClick={dismiss}
         aria-label="关闭"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/30 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
       >
         <X size={16} />
       </button>

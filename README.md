@@ -68,7 +68,8 @@ PWA 仓库及访问地址沿用原来的 `Prompter` 名称。本地稿件按浏�
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 198 个单元测试
+npm test         # 206 个单元测试
+npm run typecheck # TypeScript 类型检查
 npm run build    # 输出 dist/（单文件 HTML）
 ```
 
@@ -83,7 +84,7 @@ Push 到 `main` 自动通过 GitHub Actions 部署到 GitHub Pages。
 - **零运行时依赖**（仅 React 与图标库）：无路由库、无状态管理库、无动画库——三视图状态机手写、FLIP 动画手写、撤销系统手写
 - **PWA**：自写 Service Worker（导航 network-first 带 3s 超时兜底、静态资源 cache-first）+ manifest 横屏全屏；`vite-plugin-singlefile` 把整个应用打进一个 HTML
 - **平台 API**：getUserMedia（前置化妆镜）、Wake Lock（屏幕常亮，含卸载竞态处理）、`beforeinstallprompt`、ResizeObserver、Pointer Events（长按多选/捏合字号）
-- **设计系统（暗房 2.0）**：CSS 变量统一管理颜色/圆角与**控件层级阶梯**（T1 主操作 44px → T2 内容导航 40px → T3 工具 32px → T4 元信息 12px 文字）。全部表面**无 backdrop-filter**——细线（hairline）+ 表面明度分层，层级靠亮度不靠阴影；chip 反色激活（白底黑字），金色收敛到主 CTA、星标、时长徽章与提词导光线
+- **设计系统（暗房 2.0）**：CSS 变量统一管理颜色、圆角与字阶（页面标题 20px/600、卡片和区块标题 16px/600、正文 16px/400、控件 14px/500、元信息 12px/400），主要控件触摸区域至少 44px。全部表面**无 backdrop-filter**——细线（hairline）+ 表面明度分层，层级靠亮度不靠阴影；chip 反色激活（白底黑字），金色收敛到主 CTA、星标、时长徽章与提词导光线
 - **组件复用**：`CapsuleButton`（胶囊控件体系）、`SegmentedPill`、`FilterChip` 等跨页共享，保证设计语言一致
 
 ---
@@ -98,7 +99,7 @@ Push 到 `main` 自动通过 GitHub Actions 部署到 GitHub Pages。
 └── src/
     ├── main.tsx             # SW 注册 + iOS PWA 玻璃降级判定
     ├── App.tsx              # 三视图状态机：list / prompter / editor
-    ├── types.ts             # Script/Settings 类型 + 控件层级常量
+    ├── types.ts             # Script/Settings 类型 + 提词参数范围
     ├── index.css            # 设计 token（颜色/层级/玻璃体系）与全部动画
     ├── lib/                 # 纯函数
     │   ├── tokens.ts        #   按码点拆字、可读字数统计
@@ -127,7 +128,8 @@ Push 到 `main` 自动通过 GitHub Actions 部署到 GitHub Pages。
         ├── CapsuleButton.tsx    # 胶囊控件体系（跨页共享）
         ├── Controls.tsx         # 播放页底部滑块栏
         ├── SettingsPanel.tsx    # 设置抽屉
-        ├── SegmentedPill.tsx / Toggle.tsx
+        ├── Dialog.tsx / DropdownMenu.tsx # 原生模态框与视口内菜单
+        ├── FilterChip.tsx / SegmentedPill.tsx / Toggle.tsx
         └── AddToHomeScreenPrompt.tsx
 ```
 
@@ -156,7 +158,7 @@ Push 到 `main` 自动通过 GitHub Actions 部署到 GitHub Pages。
 | iOS 屏幕常亮 | Wake Lock API 在 iOS Safari 的 `file://` 下不可用，网页版正常 |
 | 跨设备同步 | 不支持，各设备 localStorage 独立 |
 | iOS 全屏 | 仅 PWA「添加到主屏幕」可全屏 |
-| 页面缩放 | 已禁用整页捏合缩放（捏合用于调节字号），系统无障碍缩放不可用 |
+| 提词区域手势 | 正文区域双指调整提词字号；其他页面保留浏览器缩放 |
 
 ---
 

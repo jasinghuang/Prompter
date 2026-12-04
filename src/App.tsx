@@ -204,7 +204,7 @@ export default function App() {
           <button
             onClick={handleUndoDelete}
             aria-label="撤销删除"
-            className="flex items-center gap-1.5 rounded-full border border-[#D4A432]/30 glass-surface px-5 py-2.5 text-sm font-bold text-[#D4A432] shadow-2xl transition-colors hover:bg-white/10 active:scale-95"
+            className="flex items-center gap-1.5 rounded-full border border-accent/30 glass-surface px-5 py-2.5 text-sm font-semibold text-accent shadow-2xl transition-colors hover:bg-white/10 active:scale-[0.96]"
           >
             <Undo2 size={14} />
             撤销删除

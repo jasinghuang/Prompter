@@ -93,7 +93,6 @@ export function Teleprompter({
   }, []);
 
   const [widthTick, setWidthTick] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(index);
   const activeIndexRef = useRef(index);
   const [maxOffset, setMaxOffset] = useState(0);
   const maxOffsetRef = useRef(0);
@@ -107,6 +106,8 @@ export function Teleprompter({
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const spansRef = useRef<HTMLElement[]>([]);
+  const linesRef = useRef<{ index: number; center: number }[]>([]);
+  const viewportHeightRef = useRef(0);
   const touchStartRef = useRef<{ y: number } | null>(null);
   // 双指捏合：手势快照存 ref（字号变化触发 effect 重挂载时不丢失）+ 轻点抑制冷却 + 反馈胶囊
   const pinchRef = useRef<{ startDist: number; startFontSize: number } | null>(null);
@@ -127,20 +128,18 @@ export function Teleprompter({
   const computeActive = useCallback((scrollTop: number) => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const mid = scrollTop + vp.clientHeight / 2;
-    const spans = spansRef.current;
-    let idx = -1;
-    for (const s of spans) {
-      if (s.offsetTop + s.offsetHeight / 2 >= mid) {
-        idx = Number(s.dataset.idx);
-        break;
-      }
+    const mid = scrollTop + viewportHeightRef.current / 2;
+    // Line geometry changes only with layout, so playback needs no per-character DOM reads or React updates.
+    const lines = linesRef.current;
+    let low = 0;
+    let high = lines.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (lines[middle].center < mid) low = middle + 1;
+      else high = middle;
     }
-    if (idx === -1 && spans.length) idx = Number(spans[spans.length - 1].dataset.idx);
-    if (idx >= 0 && idx !== activeIndexRef.current) {
-      activeIndexRef.current = idx;
-      setActiveIndex(idx);
-    }
+    const line = lines[Math.min(low, lines.length - 1)];
+    if (line) activeIndexRef.current = line.index;
   }, []);
 
   useLayoutEffect(() => {
@@ -148,7 +147,14 @@ export function Teleprompter({
     const ct = contentRef.current;
     if (!vp || !ct) return;
     const measure = () => {
+      viewportHeightRef.current = vp.clientHeight;
       spansRef.current = Array.from(ct.querySelectorAll<HTMLElement>('span[data-idx]'));
+      const lines: { index: number; center: number }[] = [];
+      for (const span of spansRef.current) {
+        const center = span.offsetTop + span.offsetHeight / 2;
+        if (lines[lines.length - 1]?.center !== center) lines.push({ index: Number(span.dataset.idx), center });
+      }
+      linesRef.current = lines;
       const max = Math.max(0, ct.scrollHeight - vp.clientHeight);
       maxOffsetRef.current = max;
       setMaxOffset(max);
@@ -192,7 +198,6 @@ export function Teleprompter({
       }
     }
     activeIndexRef.current = i;
-    setActiveIndex(i);
   }, []);
 
   const scrollRef = useAutoScroll({
@@ -223,7 +228,8 @@ export function Teleprompter({
     const vp = viewportRef.current;
     if (!vp) return;
     const onScroll = () => {
-      scrollRef.current = vp.scrollTop;
+      // Preserve fractional animation progress when the browser rounds scrollTop.
+      if (Math.abs(scrollRef.current - vp.scrollTop) > 1) scrollRef.current = vp.scrollTop;
       computeActive(vp.scrollTop);
       const max = maxOffsetRef.current;
       setAtBottom(max > 0 && vp.scrollTop >= max - 8); // 8px 容差兼容 iOS 橡皮筋回弹
@@ -270,19 +276,9 @@ export function Teleprompter({
   }, [isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const btn = (e.target as HTMLElement | null)?.closest('button');
-      if (btn) btn.blur();
-    };
-    window.addEventListener('click', onClick, true);
-    return () => window.removeEventListener('click', onClick, true);
-  }, []);
-
-  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        if (showSettings) { setShowSettings(false); return; }
-      }
+      const target = e.target as HTMLElement | null;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || target?.closest('input, textarea, button, select, dialog, [contenteditable="true"]')) return;
       if (e.code === 'Space') {
         if (showSettings) return;
         if (e.repeat) return;
@@ -291,8 +287,6 @@ export function Teleprompter({
         return;
       }
       if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-        const t = e.target as HTMLElement | null;
-        if (t && t.tagName === 'INPUT') return;
         e.preventDefault();
         const step = e.shiftKey ? 5 : 20;
         changeSpeed(e.code === 'ArrowUp' ? step : -step);
@@ -385,30 +379,30 @@ export function Teleprompter({
   const pad = `${settings.horizontalPadding}%`;
 
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#0A0A0B]">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-canvas">
       {/* ── Onboarding Overlay ── */}
       {showOnboarding && (
         <div
-          className="absolute inset-0 z-[80] flex items-center justify-center bg-[#0A0A0B]/80 backdrop-blur-sm"
+          className="absolute inset-0 z-[80] flex items-center justify-center bg-canvas/80"
           onClick={dismissOnboarding}
         >
           <div className="flex flex-col items-center gap-4 text-center">
-            <span className="text-xl font-bold text-[#F5F5F5]">提词器</span>
-            <div className="space-y-2.5 text-sm text-[#A1A1AA]">
+            <span className="text-page-title text-text-primary">提词器</span>
+            <div className="space-y-2.5 text-sm text-secondary">
               <p>
                 轻点屏幕{' '}
-                <span className="font-medium text-[#F5F5F5]">开始 / 暂停</span>
+                <span className="font-medium text-text-primary">开始 / 暂停</span>
               </p>
               <p>
                 拖动文本{' '}
-                <span className="font-medium text-[#F5F5F5]">回看上文</span>
+                <span className="font-medium text-text-primary">回看上文</span>
               </p>
               <p>
                 空格键{' '}
-                <span className="font-medium text-[#F5F5F5]">快捷控制</span>
+                <span className="font-medium text-text-primary">快捷控制</span>
               </p>
             </div>
-            <span className="mt-2 text-xs text-[#71717A]">点击任意位置开始</span>
+            <span className="mt-2 text-xs text-text-muted">点击任意位置开始</span>
           </div>
         </div>
       )}
@@ -433,15 +427,15 @@ export function Teleprompter({
             onClick={handleBackToTop}
             aria-label="回到顶部"
             title="回到正文开头（暂停并归零计时）"
-            className="flex h-[34px] items-center gap-[7px] rounded-full px-[11px] transition-colors hover:bg-white/10 active:scale-95"
+            className="flex h-11 items-center gap-1.5 rounded-full px-2 transition-colors hover:bg-white/10 active:scale-[0.96]"
           >
             {/* 播放/暂停状态位：两态同占 12px 盒、icon 居中同尺寸（对齐 iOS play.fill/pause.fill），
                 切换时占位与视觉中心完全一致，时间数字不横移 */}
             <span className="flex h-3 w-3 shrink-0 items-center justify-center">
               {isPlaying ? (
-                <Play size={10} className="fill-current text-[#D4A432]" />
+                <Play size={10} className="fill-current text-accent" />
               ) : (
-                <Pause size={10} className="text-white/35" />
+                <Pause size={10} className="text-text-muted" />
               )}
             </span>
             <span className="font-mono text-[13px] tracking-wide tabular-nums text-white/60">
@@ -458,13 +452,13 @@ export function Teleprompter({
               showPauseToast(isFilmed ? '已取消已拍摄标记' : '已标记拍摄 ✓');
             }}
           >
-            <CircleCheck size={18} strokeWidth={2.4} />
+            <CircleCheck size={18} strokeWidth={2} />
           </CapsuleButton>
           {!isLandscape && (
             <>
               <CapsuleDivider />
               <CapsuleButton label="前置镜子" onClick={() => setShowMirror(true)}>
-                <Camera size={18} strokeWidth={2.4} />
+                <Camera size={18} strokeWidth={2} />
               </CapsuleButton>
             </>
           )}
@@ -474,7 +468,8 @@ export function Teleprompter({
 
         {/* 右侧：设置 —— 播放中自动隐藏（防误触/不抢正文视线） */}
         <div
-          className={`transition-all duration-300 ${
+          inert={isPlaying}
+          className={`transition-[opacity,translate,scale,background-color] duration-300 ${
             isPlaying ? 'pointer-events-none -translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
           }`}
         >
@@ -483,9 +478,9 @@ export function Teleprompter({
             onClick={() => setShowSettings(true)}
             aria-label="设置"
             title="设置"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/[0.07] bg-[rgba(19,19,22,0.72)] text-white/65 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-white/65 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
           >
-            <SlidersHorizontal size={18} strokeWidth={2.4} />
+            <SlidersHorizontal size={18} strokeWidth={2} />
           </button>
         </div>
       </div>
@@ -509,6 +504,13 @@ export function Teleprompter({
         ref={viewportRef}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
+        onPointerMove={(event) => {
+          if (touchStartRef.current && Math.abs(event.clientY - touchStartRef.current.y) > 8) {
+            setIsPlaying(false);
+            touchStartRef.current = null;
+          }
+        }}
+        onPointerCancel={() => { touchStartRef.current = null; }}
         className={`teleprompter-touch absolute inset-0 z-0 overflow-y-auto ${settings.mirror ? 'mirror-mode' : ''}`}
         style={{
           fontSize: `${settings.fontSize}px`,
@@ -540,7 +542,7 @@ export function Teleprompter({
           aria-label="前置镜子"
           title="前置镜子"
           onClick={() => setShowMirror(true)}
-          className="absolute z-50 flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-[#131316] text-white/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[bottom] duration-300 ease-out hover:bg-[#1a1a1f] hover:text-white active:scale-95"
+          className="absolute z-50 flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-surface text-white/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[bottom] duration-300 ease-out hover:bg-raised hover:text-white active:scale-[0.96]"
           style={{
             right: 'calc(1.25rem + env(safe-area-inset-right))',
             bottom: isPlaying
@@ -548,7 +550,7 @@ export function Teleprompter({
               : /* 控制卡(68px)+底距(16px)+间隙(12px) */ 'calc(6rem + env(safe-area-inset-bottom))',
           }}
         >
-          <Camera size={24} strokeWidth={2.2} />
+          <Camera size={24} strokeWidth={2} />
         </button>
       )}
 
@@ -561,21 +563,21 @@ export function Teleprompter({
 
       {/* ── Wake Lock Failed Toast ── */}
       {wakeLockFailed && (
-        <div className="absolute inset-x-0 bottom-36 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-[#D4A432]">
+        <div className="absolute inset-x-0 bottom-36 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
           当前设备无法自动保持常亮，请在系统设置中调长自动锁屏
         </div>
       )}
 
       {/* ── Pause Reason Toast ── */}
       {pauseReason && (
-        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-[#D4A432]">
+        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
           {pauseReason}
         </div>
       )}
 
       {/* ── Pinch Font Size Feedback ── */}
       {pinchFontSize !== null && (
-        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-[#D4A432]">
+        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
           字号 {pinchFontSize}px
         </div>
       )}

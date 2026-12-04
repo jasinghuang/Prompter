@@ -146,9 +146,9 @@ describe('App', () => {
     fireEvent.click(screen.getByText('乙')); // 打开乙
     fireEvent.click(screen.getByLabelText('返回')); // 返回列表
     const card2 = screen.getByTestId('content-2').parentElement!;
-    expect(card2.className).toContain('card-hello');
+    expect(card2.className).toContain('border-accent/45');
     const card1 = screen.getByTestId('content-1').parentElement!;
-    expect(card1.className).not.toContain('card-hello');
+    expect(card1.className).not.toContain('border-accent/45');
   });
 
   it('清理已删除稿件的 filmed 残留', () => {

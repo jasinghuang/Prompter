@@ -5,7 +5,21 @@
    统一设计变量：颜色、圆角、阴影。组件只能引用这些 token。
    ================================================================ */
 
-:root {
+@theme static {
+  --text-page-title: 1.25rem;
+  --text-page-title--line-height: 1.4;
+  --text-page-title--font-weight: 600;
+  --text-section-title: 1rem;
+  --text-section-title--line-height: 1.5;
+  --text-section-title--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.75;
+  --text-control: 0.875rem;
+  --text-control--line-height: 1.5;
+  --text-control--font-weight: 500;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.5;
+
   /* Neutral */
   --color-canvas: #0A0A0B;
   --color-surface: #131316;
@@ -13,7 +27,8 @@
   --color-border: #26262B;
   --color-text-primary: #F5F5F5;
   --color-text-secondary: #A1A1AA;
-  --color-text-muted: #71717A;
+  --color-text-muted: #909099;
+  --color-secondary: var(--color-text-secondary);
 
   /* Accent */
   --color-accent: #D4A432;
@@ -30,11 +45,9 @@
   --radius-card: 1rem;
   --radius-modal: 1.5rem;
 
-  /* Control Tiers — 控件层级阶梯（列表/播放页共用，按职责取层级，不做一刀切） */
-  --ctl-1-h: 44px;  /* T1 主操作：新建稿件、播放页圆钮（15px Bold） */
-  --ctl-2-h: 40px;  /* T2 内容导航：筛选/分组 chips（14px Medium） */
-  --ctl-3-h: 32px;  /* T3 工具操作：排序、清空、计时胶囊、卡片小按钮（13px） */
-  /* T4 元信息：纯文字 12px white/35，无控件底 */
+  /* Touch controls share a 44px minimum; type and color express hierarchy. */
+  --control-height: 44px;
+
 
   /* Shadows */
   --shadow-record: 0 0 6px rgba(239, 68, 68, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.3);
@@ -54,8 +67,8 @@ body {
   color: var(--color-text-primary);
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   overscroll-behavior: none;
-  /* 双指捏合不缩放页面（提词文字区由 JS 接管捏合调字号） */
-  touch-action: pan-x pan-y;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
 }
 
 .word { display: inline; }
@@ -64,7 +77,7 @@ body {
 .mirror-mode { transform: scaleX(-1); }
 
 .teleprompter-touch {
-  touch-action: pan-y manipulation;
+  touch-action: pan-y;
 }
 .teleprompter-touch, .teleprompter-touch * {
   -webkit-user-select: none;
@@ -82,15 +95,15 @@ button { touch-action: manipulation; cursor: pointer; }
    ================================================================ */
 
 .glass-surface {
-  background: rgba(23, 23, 26, 0.97);
+  background: var(--color-raised);
 }
 
 .glass-card {
-  background: #141417;
+  background: var(--color-surface);
 }
 
 .glass-bar {
-  background: rgba(11, 11, 13, 0.95);
+  background: var(--color-canvas);
 }
 
 .glass-button {
@@ -132,13 +145,6 @@ button { touch-action: manipulation; cursor: pointer; }
   user-select: none;
 }
 
-/* 最近打开卡片高亮：返回列表时轻呼吸两次把视线引过去，之后保持常亮金边微光 */
-@keyframes card-hello {
-  0%, 100% { box-shadow: 0 0 22px 2px rgba(212, 164, 50, 0.14); }
-  50% { box-shadow: 0 0 30px 5px rgba(212, 164, 50, 0.32); }
-}
-.card-hello { animation: card-hello 1.7s ease-in-out 2; }
-
 /* 播放提示呼吸 —— 极轻的注意力引导，不与文字争抢 */
 @keyframes hint-pulse {
   0%, 100% { opacity: 0.72; }
@@ -163,3 +169,94 @@ button { touch-action: manipulation; cursor: pointer; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Shared controls keep touch geometry and visual roles consistent across views. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+input::placeholder, textarea::placeholder { color: var(--color-text-muted); }
+button:disabled { cursor: default; }
+.action-primary {
+  display: inline-flex;
+  min-height: var(--control-height);
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-canvas);
+  font-size: var(--text-control);
+  font-weight: 600;
+  transition: background-color 150ms, scale 150ms;
+}
+.action-primary:active { scale: 0.96; }
+.action-primary:disabled { opacity: 0.35; }
+.filter-chip {
+  display: flex;
+  min-height: var(--control-height);
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 0.08);
+  color: var(--color-text-secondary);
+  font-size: var(--text-control);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms, color 150ms;
+}
+.filter-chip.is-active { background: var(--color-text-primary); color: var(--color-canvas); font-weight: 600; }
+.dropdown-menu {
+  position: fixed;
+  z-index: 90;
+  width: min(15rem, calc(100vw - 24px));
+  padding: 0.375rem 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-raised);
+  color: var(--color-text-primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.modal-frame[open] {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+}
+.modal-frame::backdrop { background: rgb(0 0 0 / 0.65); }
+.modal-frame > div { max-height: 100%; }
+.modal-frame.is-drawer { justify-content: flex-end; padding: 0; }
+.modal-frame.is-drawer::backdrop { background: rgb(0 0 0 / 0.3); }
+.range-input {
+  height: 44px;
+  min-width: 0;
+  flex: 1;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.range-input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 0.15); }
+.range-input::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-text-primary);
+}
+.range-input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 0.15); }
+.range-input::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--color-text-primary); }
+.teleprompter-touch { overflow-anchor: none; }

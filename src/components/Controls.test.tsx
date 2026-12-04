@@ -35,13 +35,13 @@ describe('Controls', () => {
     render(<Controls {...baseProps} fontSize={72} speed={200} />);
     // 标签为暗淡小字
     for (const el of [screen.getByText('字号'), screen.getByText('速度')]) {
-      expect(el.className).toContain('text-white/50');
+      expect(el.className).toContain('text-secondary');
     }
     // 数值在白色等宽胶囊中
     for (const el of [screen.getByText('72'), screen.getByText('200')]) {
       expect(el.className).toContain('font-mono');
       expect(el.className).toContain('text-white');
-      expect(el.className).not.toContain('text-white/50');
+      expect(el.className).not.toContain('text-secondary');
     }
   });
 

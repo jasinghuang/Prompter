@@ -333,3 +333,46 @@ describe('Teleprompter 双指捏合调字号', () => {
     expect(screen.getByLabelText('回到顶部')).toBeInTheDocument(); // 已开始播放
   });
 });
+
+it('播放读取缓存行坐标，滚动帧不会逐字测量布局，返回保存当前阅读位置', () => {
+  const h = renderTel();
+  const vp = document.querySelector<HTMLElement>('.teleprompter-touch')!;
+  Object.defineProperty(vp, 'clientHeight', { value: 200, configurable: true });
+  const spans = Array.from(vp.querySelectorAll<HTMLElement>('[data-idx]'));
+  const reads = vi.fn();
+  spans.forEach((span, i) => {
+    Object.defineProperty(span, 'offsetTop', { get() { reads(); return i * 100; }, configurable: true });
+    Object.defineProperty(span, 'offsetHeight', { value: 100, configurable: true });
+  });
+  act(() => { window.dispatchEvent(new Event('resize')); });
+  reads.mockClear();
+  const calls = vi.mocked(useAutoScroll).mock.calls;
+  const options = calls[calls.length - 1][0];
+  act(() => { options.onTick(100); options.onTick(150); });
+  expect(reads).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('返回'));
+  expect(h.onIndexChange).toHaveBeenCalledWith(2);
+});
+
+it('控件上的空格保留原生键盘操作，不切换提词播放', () => {
+  renderTel();
+  fireEvent.keyDown(screen.getByLabelText('字号'), { code: 'Space' });
+  let calls = vi.mocked(useAutoScroll).mock.calls;
+  expect(calls[calls.length - 1][0].running).toBe(false);
+  fireEvent.click(screen.getByLabelText('设置'));
+  fireEvent.keyDown(screen.getByRole('switch'), { code: 'Space' });
+  calls = vi.mocked(useAutoScroll).mock.calls;
+  expect(calls[calls.length - 1][0].running).toBe(false);
+});
+
+it('播放时拖动正文会暂停，松手不误触恢复播放', () => {
+  renderTel();
+  const vp = document.querySelector('.teleprompter-touch')!;
+  fireEvent.pointerDown(vp, { clientY: 100 });
+  fireEvent.pointerUp(vp, { clientY: 100 });
+  fireEvent.pointerDown(vp, { clientY: 100 });
+  fireEvent.pointerMove(vp, { clientY: 150 });
+  fireEvent.pointerUp(vp, { clientY: 150 });
+  const calls = vi.mocked(useAutoScroll).mock.calls;
+  expect(calls[calls.length - 1][0].running).toBe(false);
+});

@@ -31,7 +31,8 @@ export function useAutoScroll({ running, pxPerSec, getViewport, getMaxOffset, on
     const tick = (now: number) => {
       const vp = getViewport();
       if (vp) {
-        const delta = now - last;
+        // Resuming a throttled/background tab must not skip a large portion of the script.
+        const delta = Math.min(now - last, 64);
         last = now;
         const max = getMaxOffset();
         let next = scrollRef.current + (pxPerSec * delta) / 1000;

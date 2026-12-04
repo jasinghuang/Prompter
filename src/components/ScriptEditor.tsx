@@ -3,7 +3,7 @@ import { ChevronLeft, Folder, Plus, Scissors } from 'lucide-react';
 import { Script, SplitMode } from '../types';
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
 import { SegmentedPill } from './SegmentedPill';
-import { FilterChip } from './ScriptList';
+import { FilterChip } from './FilterChip';
 import { Capsule, CapsuleButton } from './CapsuleButton';
 
 const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
@@ -76,7 +76,7 @@ export function ScriptEditor({
       : !content.includes('\n\n');
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0A0A0B]">
+    <div className="flex min-h-screen flex-col bg-canvas">
       <main
         className="mx-auto flex w-full max-w-[45rem] flex-1 flex-col pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]"
         style={{
@@ -97,13 +97,14 @@ export function ScriptEditor({
             value={title}
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder="稿件标题"
-            className="min-w-0 flex-1 border-b border-white/5 bg-transparent py-3 text-lg font-semibold text-white placeholder-white/30 transition-colors focus:border-[#D4A432] focus:outline-none"
+            aria-label="稿件标题"
+            className="min-w-0 flex-1 border-b border-white/5 bg-transparent py-3 text-page-title text-white placeholder-white/30 transition-colors focus:border-accent focus:outline-none"
           />
         </div>
 
         {/* Toolbar: Folder 分组（新建稿件时决定归入哪个文件夹） */}
         <div className="flex items-center gap-2 border-b border-white/5 py-2.5">
-          <Folder size={16} className="shrink-0 text-white/30" />
+          <Folder size={16} className="shrink-0 text-text-muted" />
           <span className="shrink-0 text-sm font-semibold text-white">分组</span>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <FilterChip active={!folder} onClick={() => onFolderChange(null)}>未分组</FilterChip>
@@ -123,13 +124,13 @@ export function ScriptEditor({
                 onBlur={commitNewFolder}
                 placeholder="新分组名"
                 aria-label="新分组名"
-                className="w-28 shrink-0 rounded-full border border-[#D4A432]/40 bg-white/5 px-3 py-1 text-xs text-white placeholder-white/30 focus:outline-none"
+                className="h-11 w-36 shrink-0 rounded-full border border-accent/40 bg-white/5 px-3 text-base text-white placeholder-white/30 focus:outline-none"
               />
             ) : (
               <button
                 onClick={() => { setNewFolderName(''); setNewFolderOpen(true); }}
                 aria-label="新建分组"
-                className="flex shrink-0 items-center gap-0.5 rounded-full chip-glass px-2.5 py-1 text-xs font-medium text-white/40 transition-colors hover:text-white/80"
+                className="flex h-11 shrink-0 items-center gap-1 rounded-full chip-glass px-3 text-control text-secondary transition-colors hover:text-white"
               >
                 <Plus size={11} />新建
               </button>
@@ -137,9 +138,9 @@ export function ScriptEditor({
           </div>
         </div>
 
-        {/* Toolbar: Smart Split — mode pill + keyword input + action（编辑页唯一主按钮，40px T2 级金色） */}
+        {/* Keep the keyword field on its own row when the viewport cannot fit all controls. */}
         <div className="border-b border-white/5 py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SegmentedPill
               value={splitMode}
               options={SPLIT_OPTIONS}
@@ -152,13 +153,14 @@ export function ScriptEditor({
                 value={splitKeyword}
                 onChange={(e) => onSplitKeywordChange(e.target.value)}
                 placeholder="输入拆分关键词"
-                className="w-full min-w-0 flex-1 rounded-lg border border-white/5 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 transition-colors focus:border-[#D4A432] focus:outline-none"
+                aria-label="拆分关键词"
+                className="order-3 h-11 w-full min-w-0 basis-full rounded-xl border border-border bg-surface px-3 text-base text-white placeholder-white/30 transition-colors focus:border-accent focus:outline-none sm:order-none sm:flex-1 sm:basis-auto"
               />
             )}
             <button
               onClick={() => onSplit(content)}
               disabled={splitDisabled}
-              className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-[#D4A432] px-[18px] text-sm font-bold tracking-[0.02em] text-[#0A0A0B] shadow-[0_2px_10px_rgba(212,164,50,0.28)] transition-all active:scale-95 active:shadow-none disabled:cursor-not-allowed disabled:opacity-30 disabled:shadow-none"
+              className="action-primary ml-auto shrink-0 sm:ml-0"
             >
               <Scissors size={15} />
               智能拆分
@@ -171,7 +173,8 @@ export function ScriptEditor({
           value={content}
           onChange={(e) => onContentChange(e.target.value)}
           placeholder="在此输入或粘贴提词稿件..."
-          className="flex-1 resize-none bg-transparent py-4 text-lg leading-relaxed text-white placeholder-white/30 focus:outline-none"
+          aria-label="稿件正文"
+          className="min-h-80 flex-1 resize-none bg-transparent py-4 text-body text-white placeholder-white/30 focus:outline-none"
         />
       </main>
     </div>

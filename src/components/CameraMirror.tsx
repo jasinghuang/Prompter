@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CameraOff, X } from 'lucide-react';
+import { Dialog } from './Dialog';
 
 interface Props {
   open: boolean;
@@ -60,35 +61,26 @@ export function CameraMirror({ open, onClose }: Props) {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   return (
-    <div className="absolute inset-0 z-[75] flex items-center justify-center bg-black/55 backdrop-blur-sm" onClick={onClose}>
+    <Dialog label="前置镜子" onClose={onClose}>
       <div
-        className="relative aspect-square h-[72%] max-w-[66%] overflow-hidden rounded-[22px] border border-white/10 bg-[#131316] shadow-2xl landscape:aspect-[16/10] landscape:h-[75%] landscape:max-w-[80%]"
+        className="relative aspect-square h-[72%] max-w-[66%] overflow-hidden rounded-[22px] border border-white/10 bg-surface shadow-2xl landscape:aspect-[16/10] landscape:h-[75%] landscape:max-w-[80%]"
         style={{ animation: 'mirror-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
         {status !== 'ready' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-white/50">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-secondary">
             {status === 'loading' ? (
               <>
-                <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-white/15 border-t-[#D4A432]" />
+                <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-white/15 border-t-accent" />
                 <span>正在开启前置摄像头…</span>
               </>
             ) : (
               <>
-                <CameraOff size={22} className="text-white/30" />
+                <CameraOff size={22} className="text-text-muted" />
                 <span>{errorMsg}</span>
               </>
             )}
@@ -97,11 +89,11 @@ export function CameraMirror({ open, onClose }: Props) {
         <button
           onClick={onClose}
           aria-label="关闭镜子"
-          className="absolute right-2.5 top-2.5 flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/15 bg-black/45 text-white transition-colors hover:bg-black/70 active:scale-95"
+          className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white transition-colors hover:bg-black/70 active:scale-[0.96]"
         >
           <X size={15} />
         </button>
       </div>
-    </div>
+    </Dialog>
   );
 }

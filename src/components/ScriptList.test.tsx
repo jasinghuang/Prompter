@@ -88,18 +88,17 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
-    expect(screen.getByTestId('content-1').parentElement!.className).toContain('active:scale-[0.98]');
+    expect(screen.getByTestId('content-1').parentElement!.className).toContain('active:scale-[0.96]');
   });
 
-  it('highlightId 指定的卡片带「最近打开」高亮（金边 + 呼吸动画）', () => {
+  it('highlightId 指定的卡片带「最近打开」高亮（静态金边）', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} highlightId="2" onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     const card2 = screen.getByTestId('content-2').parentElement!;
-    expect(card2.className).toContain('card-hello');
-    expect(card2.className).toContain('border-[#D4A432]/45');
+    expect(card2.className).toContain('border-accent/45');
     const card1 = screen.getByTestId('content-1').parentElement!;
-    expect(card1.className).not.toContain('card-hello');
+    expect(card1.className).not.toContain('border-accent/45');
   });
 
   it('卡片显示字数与预计口播时长（按传入速度估算）', () => {
@@ -227,7 +226,7 @@ describe('ScriptList', () => {
     );
     // 已拍摄稿件标题带 line-through
     const title = screen.getByText('视频脚本');
-    expect(title.className).toContain('line-through');
+    expect(title.closest('h3')!.className).toContain('line-through');
   });
 
   it('排序偏好持久化到 localStorage', () => {
@@ -413,5 +412,46 @@ describe('ScriptList', () => {
     fireEvent.click(screen.getByText('创建'));
     expect(onMoveToFolder).toHaveBeenCalledWith('1', '带货');
     expect(screen.queryByTestId('folder-sheet')).toBeNull();
+  });
+});
+
+describe('ScriptList regressions', () => {
+  const props = { filmedIds: new Set<string>(), onToggleFilmed: vi.fn(), onOpen: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onCreate: vi.fn() };
+
+  it('默认日期降序为最新在前，切换升序后最旧在前', () => {
+    render(<ScriptList {...props} scripts={[{ ...scripts[0], createdAt: 1 }, { ...scripts[1], createdAt: 2 }]} />);
+    const order = () => screen.getAllByTestId(/^content-/).map((el) => el.dataset.testid);
+    expect(order()).toEqual(['content-2', 'content-1']);
+    fireEvent.click(screen.getByLabelText('排序方式'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '升序' }));
+    expect(order()).toEqual(['content-1', 'content-2']);
+  });
+
+  it('打开和关闭菜单不会重新测量或中断卡片排列动画', () => {
+    let measurements = 0;
+    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      measurements++;
+      return this.parentElement?.classList.contains('grid') ? Array.from(this.parentElement.children).indexOf(this) * 200 : 0;
+    });
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    try {
+      render(<ScriptList {...props} scripts={[{ ...scripts[0], createdAt: 1 }, { ...scripts[1], createdAt: 2 }]} />);
+      measurements = 0;
+      fireEvent.click(screen.getByLabelText('排序方式'));
+      expect(measurements).toBe(0);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '升序' }));
+      expect(animate).toHaveBeenCalledTimes(2);
+      const firstFrames = animate.mock.calls[0] as unknown as [Keyframe[]];
+      expect(firstFrames[0][0].transform).toBe('translate(0px, 200px)');
+      measurements = 0;
+      fireEvent.click(screen.getByLabelText('排序方式'));
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(measurements).toBe(0);
+      expect(animate).toHaveBeenCalledTimes(2);
+    } finally {
+      top.mockRestore();
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    }
   });
 });

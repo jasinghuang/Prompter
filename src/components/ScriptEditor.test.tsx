@@ -170,7 +170,7 @@ describe('ScriptEditor', () => {
     const onFolderChange = vi.fn();
     render(<ScriptEditor {...makeProps({ onFolderChange })} />);
     // 未分组 chip 高亮
-    expect(screen.getByText('未分组').className).toContain('bg-white');
+    expect(screen.getByRole('button', { name: '未分组' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByText('口播'));
     expect(onFolderChange).toHaveBeenCalledWith('口播');
   });
@@ -178,7 +178,7 @@ describe('ScriptEditor', () => {
   it('分组行：当前文件夹高亮，点「未分组」回调 null', () => {
     const onFolderChange = vi.fn();
     render(<ScriptEditor {...makeProps({ folder: 'vlog', onFolderChange })} />);
-    expect(screen.getByText('vlog').className).toContain('bg-white');
+    expect(screen.getByRole('button', { name: 'vlog' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByText('未分组'));
     expect(onFolderChange).toHaveBeenCalledWith(null);
   });

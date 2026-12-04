@@ -1,7 +1,8 @@
-import { Settings, Minimize2, Type, AlignJustify, FlipHorizontal, Gauge, MoveHorizontal, Move, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { Settings, X, Type, AlignJustify, FlipHorizontal, Gauge, MoveHorizontal, Move, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import { TeleprompterSettings, TextAlign, FONT_SIZE_MIN, FONT_SIZE_MAX, LETTER_SPACING_MIN, LETTER_SPACING_MAX, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, PADDING_MIN, PADDING_MAX } from '../types';
 import { SPEED_MIN, SPEED_MAX } from '../lib/speed';
 import { Toggle } from './Toggle';
+import { Dialog } from './Dialog';
 
 interface Props {
   open: boolean;
@@ -36,7 +37,7 @@ function Slider({
     <div className="space-y-2">
       <div className="flex items-center justify-between text-sm">
         <span className="flex items-center gap-2">
-          <span className="text-white/30">{icon}</span>
+          <span className="text-text-muted">{icon}</span>
           <span className="text-sm font-semibold text-white">{label}</span>
         </span>
         <span className="font-mono tabular-nums text-white">
@@ -47,7 +48,7 @@ function Slider({
       <div className="flex items-center gap-2">
         <button
           onClick={dec}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-sm text-white/50 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/5 text-sm text-secondary transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
           aria-label={`减小${label}`}
         >
           −
@@ -60,12 +61,11 @@ function Slider({
           step={step}
           value={value}
           onChange={(e) => onChange(parseFloat(e.target.value))}
-          className="h-2 flex-1 cursor-pointer appearance-none rounded-full bg-white/10 [&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:active:scale-90 [&::-moz-range-thumb]:h-6 [&::-moz-range-thumb]:w-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
-          style={{ accentColor: '#D4A432' }}
+          className="range-input"
         />
         <button
           onClick={inc}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-sm text-white/50 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/5 text-sm text-secondary transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
           aria-label={`增大${label}`}
         >
           +
@@ -85,23 +85,20 @@ export function SettingsPanel({ open, settings, onChange, onClose }: Props) {
   if (!open) return null;
 
   return (
-    <div className="absolute inset-0 z-[70] flex justify-end">
-      {/* Overlay — transparent, no blur so background text is previewable */}
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-
+    <Dialog label="设置" onClose={onClose} drawer>
       {/* Drawer Panel — Header fixed, Body scrolls */}
-      <div className="relative flex h-full w-80 max-w-[85vw] flex-col border-l border-white/5 glass-surface">
+      <div className="relative flex h-full w-80 max-w-[85vw] flex-col border-l border-white/5 glass-surface" tabIndex={-1}>
         {/* Sticky Header */}
         <div className="shrink-0 flex items-center justify-between px-6 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-            <Settings size={20} className="text-white/50" /> 设置
+          <h2 className="flex items-center gap-2 text-page-title text-white">
+            <Settings size={20} className="text-secondary" /> 设置
           </h2>
           <button
             onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-white/30 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
             aria-label="关闭设置"
           >
-            <Minimize2 size={20} />
+            <X size={20} />
           </button>
         </div>
 
@@ -160,20 +157,21 @@ export function SettingsPanel({ open, settings, onChange, onClose }: Props) {
           {/* Text Alignment */}
           <div className="space-y-2">
             <span className="flex items-center gap-2">
-              <AlignLeft size={16} className="text-white/30" />
+              <AlignLeft size={16} className="text-text-muted" />
               <span className="text-sm font-semibold text-white">对齐方式</span>
             </span>
             <div className="flex gap-2">
               {ALIGN_OPTIONS.map(({ value, Icon, label }) => (
                 <button
                   key={value}
+                  aria-pressed={settings.textAlign === value}
                   title={label}
                   aria-label={label}
                   onClick={() => onChange({ textAlign: value })}
-                  className={`flex flex-1 items-center justify-center rounded-lg py-2.5 ${
+                  className={`flex flex-1 items-center justify-center min-h-11 rounded-xl py-2.5 ${
                     settings.textAlign === value
-                      ? 'bg-[rgba(212,164,50,0.15)] text-[#D4A432]'
-                      : 'bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
+                      ? 'bg-[rgba(212,164,50,0.15)] text-accent'
+                      : 'bg-white/5 text-secondary hover:text-white hover:bg-white/10'
                   }`}
                 >
                   <Icon size={18} />
@@ -184,13 +182,13 @@ export function SettingsPanel({ open, settings, onChange, onClose }: Props) {
 
           {/* Mirror Toggle */}
           <Toggle
-            icon={<FlipHorizontal size={16} className="text-white/30" />}
+            icon={<FlipHorizontal size={16} className="text-text-muted" />}
             label="镜像翻转"
             checked={settings.mirror}
             onChange={(v) => onChange({ mirror: v })}
           />
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
