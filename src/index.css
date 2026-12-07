@@ -58,14 +58,14 @@
    ================================================================ */
 
 :root {
-  /* 顶部安全间距：桌面/横屏保持 12px；iOS 灵动岛/刘海放大 safe-area-inset-top 以完全避开 iOS 26 顶部系统渐进模糊区 */
+  /* 浏览器网页（含 iOS 26 Safari 顶部系统渐进模糊区）：适当放大顶部安全距离；桌面/横屏 safe-area-inset-top=0 时保持 12px */
   --safe-top-bar: calc(0.75rem + env(safe-area-inset-top) * 1.6);
 }
 
-@media (display-mode: standalone) and (orientation: portrait),
-       (display-mode: fullscreen) and (orientation: portrait) {
+@media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --safe-top-bar: max(4.5rem, calc(0.75rem + env(safe-area-inset-top) * 1.6));
+    /* 独立 PWA 无浏览器顶部渐进模糊区，直接贴合系统安全区即可，避免顶部留白过宽 */
+    --safe-top-bar: calc(0.75rem + env(safe-area-inset-top));
   }
 }
 
