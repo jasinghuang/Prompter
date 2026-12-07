@@ -1,6 +1,6 @@
 // 提词器 Service Worker — 离线缓存
 // 发布内容变更时 bump CACHE 版本号以触发更新与旧缓存清理
-const CACHE = 'prompter-v6';
+const CACHE = 'prompter-v7';
 const SCOPE = '/Prompter/';
 const PRECACHE = [
   SCOPE,
