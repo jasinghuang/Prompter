@@ -411,7 +411,7 @@ export function Teleprompter({
 
       {/* ── Top Bar — 双胶囊（左：导航/状态，右：操作），构造见 CapsuleButton ── */}
       <div
-        className="absolute inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 flex items-center gap-2.5 px-4"
+        className="absolute inset-x-0 top-[var(--safe-top-bar)] z-50 flex items-center gap-2.5 px-4"
         style={{
           paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',
@@ -488,7 +488,7 @@ export function Teleprompter({
       </div>
 
       {!showSettings && notice && (
-        <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(5rem+env(safe-area-inset-top))] z-[60] mx-auto max-w-3xl max-h-[50dvh] overflow-y-auto">{notice}</div>
+        <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(4.25rem+var(--safe-top-bar))] z-[60] mx-auto max-w-3xl max-h-[50dvh] overflow-y-auto">{notice}</div>
       )}
 
       {/* Hide reading guides while settings cover the viewport. */}

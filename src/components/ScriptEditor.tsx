@@ -80,7 +80,7 @@ export function ScriptEditor({
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <main
-        className="mx-auto flex w-full max-w-[45rem] flex-1 flex-col pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="mx-auto flex w-full max-w-[45rem] flex-1 flex-col pt-[var(--safe-top-bar)] pb-[calc(1rem+env(safe-area-inset-bottom))]"
         style={{
           paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',

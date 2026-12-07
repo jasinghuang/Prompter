@@ -249,7 +249,7 @@ export default function App() {
           居中用 inset-x-0 mx-auto w-fit，不用 translate —— Tailwind v4 的
           translate 工具类是独立 translate 属性，会和 keyframe 里的 transform 叠加导致跳动 */}
       {undoable && (
-        <div className="toast-in fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-[95] mx-auto w-fit">
+        <div className="toast-in fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[95] mx-auto w-fit">
           <button
             onClick={handleUndoDelete}
             aria-label="撤销删除"
@@ -261,7 +261,7 @@ export default function App() {
         </div>
       )}
       {!undoable && statusToast && (
-        <div role="status" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-[80] mx-auto w-fit">
+        <div role="status" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[80] mx-auto w-fit">
           <div className="rounded-full border border-white/10 glass-surface px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
             {statusToast}
           </div>

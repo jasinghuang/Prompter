@@ -90,14 +90,14 @@ describe('ScriptEditor', () => {
     expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // 返回按钮在标题左侧
   });
 
-  it('返回按钮胶囊与播放页同位（顶 12px、左 16px+safe-area，无负 margin）', () => {
+  it('返回按钮胶囊与播放页同位（共用 --safe-top-bar、左 16px+safe-area，无负 margin）', () => {
     render(<ScriptEditor {...makeProps()} />);
     const back = screen.getByTitle('返回');
     const capsule = back.parentElement!;
     const wrapper = capsule.parentElement!;
     expect(wrapper.className).not.toMatch(/-m[ltrb]-/); // 无负外距
     const main = wrapper.closest('main')!;
-    expect(main.className).toContain('pt-[calc(0.75rem+env(safe-area-inset-top))]');
+    expect(main.className).toContain('pt-[var(--safe-top-bar)]');
     expect(back.className).toContain('justify-center');
   });
 

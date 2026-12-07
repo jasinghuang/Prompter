@@ -288,7 +288,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
         style={{
           paddingLeft: 'calc(0.75rem + env(safe-area-inset-left))',
           paddingRight: 'calc(0.75rem + env(safe-area-inset-right))',
-          paddingTop: 'calc(0.75rem + env(safe-area-inset-top))',
+          paddingTop: 'var(--safe-top-bar)',
           paddingBottom: '0.75rem',
         }}
       >
