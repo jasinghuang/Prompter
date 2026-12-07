@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Plus, FileText, ArrowUpDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput } from 'lucide-react';
+import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput } from 'lucide-react';
 import { Script, ScriptFilter } from '../types';
 import type { ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
@@ -75,11 +75,10 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const BATCH_MOVE = '__batch__';
 
-  // 筛选/排序下拉菜单（对齐 iOS 双 Menu 形态；同时只开一个）
-  const [menu, setMenu] = useState<'filter' | 'sort' | null>(null);
+  // 筛选下拉菜单（稿件范围）
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
-  const sortButtonRef = useRef<HTMLButtonElement>(null);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const closeFilterMenu = useCallback(() => setFilterMenuOpen(false), []);
 
   const filterTitle = filter.kind === 'all' ? '全部稿件' : filter.kind === 'starred' ? '星标稿件' : filter.name;
 
@@ -331,39 +330,39 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
           </div>
         )}
 
-        {/* 筛选/排序双菜单（对齐 iOS）— 左：稿件范围+可见计数（自适应宽）；右端：排序依据+顺序 */}
+        {/* 筛选菜单 + 直出排序按钮 — 左：稿件范围+可见计数；右：日期/标题/字数（点击已选切换升降序） */}
         {!selectMode && scripts.length > 0 && (
-          <div className="mb-3 flex items-center gap-3">
-            <div className="relative min-w-0">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="relative min-w-0 max-w-full">
               <button
                 ref={filterButtonRef}
-                onClick={() => setMenu(menu === 'filter' ? null : 'filter')}
+                onClick={() => setFilterMenuOpen((v) => !v)}
                 aria-label="筛选"
                 title={filterTitle}
                 aria-haspopup="menu"
-                aria-expanded={menu === 'filter'}
+                aria-expanded={filterMenuOpen}
                 className="flex h-[var(--control-height)] max-w-full items-center gap-2 rounded-full chip-glass px-4 text-left transition-colors hover:bg-white/12"
               >
                 <span className="truncate text-sm font-semibold text-white">{filterTitle}</span>
                 <ChevronDown
                   size={13}
-                  className={`shrink-0 text-secondary transition-transform duration-200 ${menu === 'filter' ? 'rotate-180' : ''}`}
+                  className={`shrink-0 text-secondary transition-transform duration-200 ${filterMenuOpen ? 'rotate-180' : ''}`}
                 />
                 <span className="ml-auto shrink-0 text-[13px] tabular-nums text-secondary">{filtered.length}</span>
               </button>
-              {menu === 'filter' && (
-                <DropdownMenu anchor={filterButtonRef} label="稿件范围" onClose={closeMenu}>
+              {filterMenuOpen && (
+                <DropdownMenu anchor={filterButtonRef} label="稿件范围" onClose={closeFilterMenu}>
                   <MenuOption
                     icon={<FileText size={15} />}
                     label="全部稿件"
                     checked={filter.kind === 'all'}
-                    onClick={() => { setFilter({ kind: 'all' }); setMenu(null); }}
+                    onClick={() => { setFilter({ kind: 'all' }); closeFilterMenu(); }}
                   />
                   <MenuOption
                     icon={<Star size={15} />}
                     label="星标稿件"
                     checked={filter.kind === 'starred'}
-                    onClick={() => { setFilter({ kind: 'starred' }); setMenu(null); }}
+                    onClick={() => { setFilter({ kind: 'starred' }); closeFilterMenu(); }}
                   />
                   {folders.length > 0 && (
                     <>
@@ -375,7 +374,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                           icon={<Folder size={15} />}
                           label={f}
                           checked={filter.kind === 'folder' && filter.name === f}
-                          onClick={() => { setFilter({ kind: 'folder', name: f }); setMenu(null); }}
+                          onClick={() => { setFilter({ kind: 'folder', name: f }); closeFilterMenu(); }}
                         />
                       ))}
                     </>
@@ -384,34 +383,39 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               )}
             </div>
 
-            <div className="relative ml-auto shrink-0">
-              <button
-                ref={sortButtonRef}
-                onClick={() => setMenu(menu === 'sort' ? null : 'sort')}
-                aria-label="排序方式"
-                aria-haspopup="menu"
-                aria-expanded={menu === 'sort'}
-                className="flex h-[var(--control-height)] w-[var(--control-height)] items-center justify-center rounded-full chip-glass text-white/60 transition-colors hover:bg-white/12 hover:text-white"
-              >
-                <ArrowUpDown size={14} />
-              </button>
-              {menu === 'sort' && (
-                <DropdownMenu anchor={sortButtonRef} label="排序方式" align="end" onClose={closeMenu}>
-                  <div className="px-4 pb-1 pt-1.5 text-meta text-secondary">排序依据</div>
-                  {SORT_OPTIONS.map((opt) => (
-                    <MenuOption
-                      key={opt.value}
-                      label={opt.label}
-                      checked={sort === opt.value}
-                      onClick={() => { setSort(opt.value); setMenu(null); }}
-                    />
-                  ))}
-                  <div role="separator" className="my-1 h-px bg-white/10" />
-                  <div className="px-4 pb-1 pt-1.5 text-meta text-secondary">排列顺序</div>
-                  <MenuOption label="升序" checked={asc} onClick={() => { setAsc(true); setMenu(null); }} />
-                  <MenuOption label="降序" checked={!asc} onClick={() => { setAsc(false); setMenu(null); }} />
-                </DropdownMenu>
-              )}
+            <div
+              role="group"
+              aria-label="排序方式"
+              className="flex shrink-0 items-center rounded-full chip-glass"
+            >
+              {SORT_OPTIONS.map((opt) => {
+                const active = sort === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    title={active ? `${opt.label}（${asc ? '升序' : '降序'}，点击切换）` : `按${opt.label}排序`}
+                    onClick={() => {
+                      if (active) setAsc((v) => !v);
+                      else { setSort(opt.value); setAsc(false); }
+                    }}
+                    className={`flex h-[var(--control-height)] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-control transition-colors active:scale-[0.96] ${
+                      active
+                        ? 'bg-text-primary font-semibold text-canvas'
+                        : 'text-secondary hover:text-white'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {active && (
+                      <>
+                        {asc ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
+                        <span className="sr-only">{asc ? '升序' : '降序'}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

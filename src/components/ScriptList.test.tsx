@@ -233,8 +233,7 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '标题' }));
+    fireEvent.click(screen.getByRole('button', { name: '标题' }));
     const stored = JSON.parse(localStorage.getItem('prompter_sort')!);
     expect(stored.sort).toBe('title');
     expect(stored.asc).toBe(false);
@@ -245,10 +244,10 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    // 菜单内「字数」与「升序」处于选中态
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    expect(screen.getByRole('menuitemradio', { name: '字数' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('menuitemradio', { name: '升序' })).toHaveAttribute('aria-checked', 'true');
+    // 直出按钮中「字数」处于选中态且指示「升序」
+    const charsBtn = screen.getByRole('button', { name: '字数 升序' });
+    expect(charsBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '日期' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('排序记忆在组件重新挂载后保留（往返测试）', () => {
@@ -256,17 +255,14 @@ describe('ScriptList', () => {
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
     // 切换到标题排序
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '标题' }));
+    fireEvent.click(screen.getByRole('button', { name: '标题' }));
     unmount();
 
     // 重新挂载 — 模拟返回页面
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    expect(screen.getByRole('menuitemradio', { name: '标题' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('menuitemradio', { name: '降序' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('星标稿件稳定置顶（组内保持日期排序）', () => {
@@ -356,19 +352,23 @@ describe('ScriptList', () => {
     expect(updated).toHaveTextContent('1');
   });
 
-  it('排序菜单：依据与升降序独立切换生效', () => {
+  it('直出排序按钮：点选切换依据，再次点击已选切换升降序', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     const order = () => [...document.querySelectorAll('[data-testid^="content-"]')].map((el) => el.getAttribute('data-testid'));
-    // 标题降序：「视频脚本」在前（拼音 序大于「会议发言」）
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '标题' }));
+    // 点击「标题」→ 标题降序：「视频脚本」在前（拼音序大于「会议发言」）
+    fireEvent.click(screen.getByRole('button', { name: '标题' }));
+    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-pressed', 'true');
     expect(order()).toEqual(['content-1', 'content-2']);
-    // 升序独立切换（依据不变）
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '升序' }));
+    // 再次点击「标题」→ 切换为升序
+    fireEvent.click(screen.getByRole('button', { name: '标题 降序' }));
+    expect(screen.getByRole('button', { name: '标题 升序' })).toHaveAttribute('aria-pressed', 'true');
     expect(order()).toEqual(['content-2', 'content-1']);
+    // 切换到「字数」→ 默认降序（6字 在 5字 前）
+    fireEvent.click(screen.getByRole('button', { name: '字数' }));
+    expect(screen.getByRole('button', { name: '字数 降序' })).toHaveAttribute('aria-pressed', 'true');
+    expect(order()).toEqual(['content-1', 'content-2']);
   });
 
   it('菜单点击外部关闭，选择后自动关闭', () => {
@@ -380,8 +380,8 @@ describe('ScriptList', () => {
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('menu')).toBeNull();
     // 选择后也关闭
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '日期' }));
+    fireEvent.click(screen.getByLabelText('筛选'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '全部稿件' }));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -418,16 +418,15 @@ describe('ScriptList', () => {
 describe('ScriptList regressions', () => {
   const props = { filmedIds: new Set<string>(), onToggleFilmed: vi.fn(), onOpen: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onCreate: vi.fn() };
 
-  it('默认日期降序为最新在前，切换升序后最旧在前', () => {
+  it('默认日期降序为最新在前，再次点击切换升序后最旧在前', () => {
     render(<ScriptList {...props} scripts={[{ ...scripts[0], createdAt: 1 }, { ...scripts[1], createdAt: 2 }]} />);
     const order = () => screen.getAllByTestId(/^content-/).map((el) => el.dataset.testid);
     expect(order()).toEqual(['content-2', 'content-1']);
-    fireEvent.click(screen.getByLabelText('排序方式'));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '升序' }));
+    fireEvent.click(screen.getByRole('button', { name: '日期 降序' }));
     expect(order()).toEqual(['content-1', 'content-2']);
   });
 
-  it('打开和关闭菜单不会重新测量或中断卡片排列动画', () => {
+  it('打开和关闭筛选菜单不会重新测量或中断卡片排列动画', () => {
     let measurements = 0;
     const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
       measurements++;
@@ -438,14 +437,16 @@ describe('ScriptList regressions', () => {
     try {
       render(<ScriptList {...props} scripts={[{ ...scripts[0], createdAt: 1 }, { ...scripts[1], createdAt: 2 }]} />);
       measurements = 0;
-      fireEvent.click(screen.getByLabelText('排序方式'));
+      fireEvent.click(screen.getByLabelText('筛选'));
       expect(measurements).toBe(0);
-      fireEvent.click(screen.getByRole('menuitemradio', { name: '升序' }));
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(measurements).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: '日期 降序' }));
       expect(animate).toHaveBeenCalledTimes(2);
       const firstFrames = animate.mock.calls[0] as unknown as [Keyframe[]];
       expect(firstFrames[0][0].transform).toBe('translate(0px, 200px)');
       measurements = 0;
-      fireEvent.click(screen.getByLabelText('排序方式'));
+      fireEvent.click(screen.getByLabelText('筛选'));
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
       expect(measurements).toBe(0);
       expect(animate).toHaveBeenCalledTimes(2);
