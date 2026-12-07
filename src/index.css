@@ -64,8 +64,8 @@
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    /* 独立 PWA 无浏览器顶部渐进模糊区，直接贴合系统安全区即可，避免顶部留白过宽 */
-    --safe-top-bar: calc(0.75rem + env(safe-area-inset-top));
+    /* 独立 PWA（灵动岛 59px）：0.75rem + 59*1.32 ≈ 90px，避开 iOS 26 约 84px 顶部渐进模糊区且不显得过宽；横屏 safe-area=0 时仍为 12px */
+    --safe-top-bar: calc(0.75rem + env(safe-area-inset-top) * 1.32);
   }
 }
 
