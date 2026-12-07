@@ -222,3 +222,55 @@ it.each([
   fireEvent.click(screen.getByLabelText('返回'));
   expect(localStorage.getItem('prompter_pos_1')).toBe(expected);
 });
+
+it('导入 .prompter 稿件库支持合并与覆盖，并同步已拍摄状态与持久化', async () => {
+  localStorage.setItem('prompter_scripts', JSON.stringify([
+    { id: 'keep-me', title: '本地保留稿', content: '保留内容', createdAt: 10, updatedAt: 10 },
+    { id: 'shared-id', title: '旧版标题', content: '旧内容', createdAt: 20, updatedAt: 20 },
+  ]));
+  localStorage.setItem('prompter_filmed', JSON.stringify(['keep-me', 'shared-id']));
+
+  const payload = JSON.stringify({
+    exportedAt: '2026-12-07T06:06:18Z',
+    folders: ['口播'],
+    format: 'com.jasing.prompter.library',
+    version: 1,
+    scripts: [
+      { id: 'shared-id', title: '新版标题', content: '新内容', createdAt: 20, updatedAt: 30, isFilmed: false, starred: true, folder: '口播' },
+      { id: 'new-id', title: '导入新稿', content: '新增内容', createdAt: 40, updatedAt: 40, isFilmed: true, starred: false },
+    ],
+  });
+  const makeFile = () => {
+    const file = new File([payload], '稿件库-2026-12-07-140618.prompter', { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(payload) });
+    return file;
+  };
+
+  render(<App />);
+  const input = screen.getByTestId('import-library-input');
+
+  // 1. 合并导入：保留 keep-me，更新 shared-id（取消已拍+加星标+进文件夹），新增 new-id（已拍）
+  await act(async () => {
+    fireEvent.change(input, { target: { files: [makeFile()] } });
+  });
+  fireEvent.click(screen.getByRole('button', { name: /合并导入/ }));
+
+  expect(screen.getByText('本地保留稿')).toBeInTheDocument();
+  expect(screen.getByText('新版标题')).toBeInTheDocument();
+  expect(screen.getByText('导入新稿')).toBeInTheDocument();
+  expect(screen.queryByText('旧版标题')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('已合并导入 2 篇稿件');
+  expect(JSON.parse(localStorage.getItem('prompter_filmed')!).sort()).toEqual(['keep-me', 'new-id']);
+
+  // 2. 覆盖导入：仅保留导入文件中的两篇及对应已拍状态
+  await act(async () => {
+    fireEvent.change(input, { target: { files: [makeFile()] } });
+  });
+  fireEvent.click(screen.getByRole('button', { name: '覆盖全部' }));
+
+  expect(screen.queryByText('本地保留稿')).toBeNull();
+  expect(screen.getByText('新版标题')).toBeInTheDocument();
+  expect(screen.getByText('导入新稿')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('已导入 2 篇稿件');
+  expect(JSON.parse(localStorage.getItem('prompter_filmed')!)).toEqual(['new-id']);
+});

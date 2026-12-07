@@ -63,6 +63,22 @@ export function useScripts() {
     setScripts([]);
   }, []);
 
+  /** 覆盖替换全部稿件（导入稿件库：覆盖模式） */
+  const replaceScripts = useCallback((next: Script[]) => {
+    setScripts(next);
+  }, []);
+
+  /** 合并导入稿件：同 id 更新，新 id 追加到前方，保留其余现有稿件 */
+  const mergeImportedScripts = useCallback((incoming: Script[]) => {
+    setScripts((prev) => {
+      const incomingById = new Map(incoming.map((s) => [s.id, s]));
+      const updated = prev.map((s) => incomingById.get(s.id) ?? s);
+      const existingIds = new Set(prev.map((s) => s.id));
+      const added = incoming.filter((s) => !existingIds.has(s.id));
+      return [...added, ...updated];
+    });
+  }, []);
+
   const importScript = useCallback((title: string, content: string, folder?: string) => {
     const now = Date.now();
     const s: Script = {
@@ -77,5 +93,5 @@ export function useScripts() {
     return s.id;
   }, []);
 
-  return { scripts, persistence, addScript, updateContent, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript };
+  return { scripts, persistence, addScript, updateContent, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, replaceScripts, mergeImportedScripts, importScript };
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Undo2 } from 'lucide-react';
 
-import { ScriptList } from './components/ScriptList';
+import { ScriptList, type LibraryImportMode } from './components/ScriptList';
 import { StorageNotice } from './components/StorageNotice';
 import { ScriptEditor } from './components/ScriptEditor';
 import { Teleprompter } from './components/Teleprompter';
@@ -11,6 +11,7 @@ import { useSettings } from './store/useSettings';
 import { useFilmed } from './store/useFilmed';
 import { Script, ScriptFilter } from './types';
 import { splitByParagraphs, splitByKeyword } from './lib/split';
+import { downloadLibrary, type ParsedLibrary } from './lib/library';
 
 type View = 'list' | 'prompter' | 'editor';
 
@@ -40,9 +41,9 @@ function savePosition(id: string, index: number) {
 }
 
 export default function App() {
-  const { scripts, addScript, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, importScript, persistence: scriptsPersistence } = useScripts();
+  const { scripts, addScript, updateScript, deleteScript, restoreScript, toggleStar, moveToFolder, clearAll, replaceScripts, mergeImportedScripts, importScript, persistence: scriptsPersistence } = useScripts();
   const { settings, updateSettings, persistence: settingsPersistence } = useSettings();
-  const { filmedIds, markFilmed, toggleFilmed, clearStale, persistence: filmedPersistence } = useFilmed();
+  const { filmedIds, markFilmed, toggleFilmed, clearStale, replaceFilmed, applyImportedFilmed, persistence: filmedPersistence } = useFilmed();
 
   const [view, setView] = useState<View>('list');
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -55,6 +56,9 @@ export default function App() {
   // 删除撤销：快照 + 2 秒展示窗口
   const [undoable, setUndoable] = useState<UndoableDelete | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 导出/导入成功轻提示（2.5 秒自动消失）
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const storageItems = [
     { label: '稿件', ...scriptsPersistence },
@@ -75,8 +79,35 @@ export default function App() {
   useEffect(() => {
     return () => {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
     };
   }, []);
+
+  const showStatus = (message: string) => {
+    setStatusToast(message);
+    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = setTimeout(() => setStatusToast(null), 2500);
+  };
+
+  const handleExportLibrary = () => {
+    if (scripts.length === 0) return;
+    downloadLibrary(scripts, filmedIds);
+    showStatus(`已导出 ${scripts.length} 篇稿件`);
+  };
+
+  const handleImportLibrary = (data: ParsedLibrary, mode: LibraryImportMode) => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoable(null);
+    if (mode === 'replace') {
+      replaceScripts(data.scripts);
+      replaceFilmed(data.filmedIds);
+      showStatus(`已导入 ${data.scripts.length} 篇稿件`);
+    } else {
+      mergeImportedScripts(data.scripts);
+      applyImportedFilmed(data.filmedIds, data.scripts.map((s) => s.id));
+      showStatus(`已合并导入 ${data.scripts.length} 篇稿件`);
+    }
+  };
 
   const handleDeleteScripts = (ids: string[]) => {
     const items: DeletedSnapshot[] = [];
@@ -211,6 +242,8 @@ export default function App() {
         onMoveToFolder={moveToFolder}
         onBatchDelete={handleDeleteScripts}
         onDeleteAll={clearAll}
+        onExportLibrary={handleExportLibrary}
+        onImportLibrary={handleImportLibrary}
       />
       {/* 撤销删除（2 秒窗口，置顶显示）。
           居中用 inset-x-0 mx-auto w-fit，不用 translate —— Tailwind v4 的
@@ -225,6 +258,13 @@ export default function App() {
             <Undo2 size={14} />
             撤销删除
           </button>
+        </div>
+      )}
+      {!undoable && statusToast && (
+        <div role="status" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-[80] mx-auto w-fit">
+          <div className="rounded-full border border-white/10 glass-surface px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
+            {statusToast}
+          </div>
         </div>
       )}
       <AddToHomeScreenPrompt />

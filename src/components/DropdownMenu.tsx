@@ -56,7 +56,8 @@ export function DropdownMenu({ anchor, label, align = 'start', onClose, children
   useLayoutEffect(() => {
     if (!placed) return;
     const menu = ref.current!;
-    const item = menu.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.querySelector<HTMLElement>('[role="menuitemradio"]');
+    const item = menu.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)')
+      ?? menu.querySelector<HTMLElement>('[role="menuitemradio"]:not(:disabled), [role="menuitem"]:not(:disabled)');
     item?.focus({ preventScroll: true });
   }, [placed]);
 
@@ -73,7 +74,8 @@ export function DropdownMenu({ anchor, label, align = 'start', onClose, children
           onClose();
           return;
         }
-        const items = Array.from(ref.current!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+        const items = Array.from(ref.current!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled), [role="menuitem"]:not(:disabled)'));
+        if (items.length === 0) return;
         const current = items.indexOf(document.activeElement as HTMLButtonElement);
         let next: number;
         if (event.key === 'ArrowDown') next = (current + 1) % items.length;

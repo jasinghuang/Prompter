@@ -40,7 +40,24 @@ export function useFilmed() {
     });
   }, []);
 
+  const replaceFilmed = useCallback((ids: Iterable<string>) => {
+    setFilmedIds(new Set(ids));
+  }, []);
+
+  /** 合并导入的已拍摄状态：仅同步本次导入稿件的已拍/未拍标记，不影响其余现有稿件 */
+  const applyImportedFilmed = useCallback((importedFilmedIds: Iterable<string>, allImportedIds: Iterable<string>) => {
+    const filmedSet = new Set(importedFilmedIds);
+    setFilmedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of allImportedIds) {
+        if (filmedSet.has(id)) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+
   const isFilmed = useCallback((id: string) => filmedIds.has(id), [filmedIds]);
 
-  return { filmedIds, persistence, isFilmed, markFilmed, toggleFilmed, clearStale };
+  return { filmedIds, persistence, isFilmed, markFilmed, toggleFilmed, clearStale, replaceFilmed, applyImportedFilmed };
 }

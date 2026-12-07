@@ -182,7 +182,8 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={onDeleteAll} />
     );
-    fireEvent.click(screen.getByLabelText('清空全部稿件'));
+    fireEvent.click(screen.getByLabelText('更多操作'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '清空全部稿件' }));
     fireEvent.click(screen.getByText('确认清空'));
     expect(onDeleteAll).toHaveBeenCalled();
   });
@@ -508,4 +509,100 @@ it('分组按钮长按不会进入卡片多选，点击只打开分组弹层', (
     expect(screen.getByRole('dialog', { name: '移动到文件夹' })).toBeInTheDocument();
     expect(onOpen).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
+});
+
+describe('稿件库导出与导入', () => {
+  const baseProps = {
+    filmedIds: new Set<string>(),
+    onToggleFilmed: () => {},
+    onOpen: () => {},
+    onEdit: () => {},
+    onDelete: () => {},
+    onCreate: () => {},
+  };
+
+  const validLibraryText = JSON.stringify({
+    exportedAt: '2026-12-07T06:06:18Z',
+    folders: ['口播'],
+    format: 'com.jasing.prompter.library',
+    version: 1,
+    scripts: [
+      { id: '1', title: '更新版脚本', content: '新内容', createdAt: 10, updatedAt: 20, isFilmed: true, starred: true, folder: '口播' },
+      { id: '3', title: '全新脚本', content: '第三篇', createdAt: 30, updatedAt: 30, isFilmed: false, starred: false },
+    ],
+  });
+
+  function createTextFile(text: string, name = '稿件库-2026-12-07-140618.prompter') {
+    const file = new File([text], name, { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) });
+    return file;
+  }
+
+  it('更多菜单中点击「导出稿件库」回调 onExportLibrary；无稿件时禁用', () => {
+    const onExportLibrary = vi.fn();
+    const { rerender } = render(<ScriptList {...baseProps} scripts={scripts} onExportLibrary={onExportLibrary} />);
+    fireEvent.click(screen.getByLabelText('更多操作'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '导出稿件库' }));
+    expect(onExportLibrary).toHaveBeenCalledTimes(1);
+
+    rerender(<ScriptList {...baseProps} scripts={[]} onExportLibrary={onExportLibrary} />);
+    fireEvent.click(screen.getByLabelText('更多操作'));
+    expect(screen.getByRole('menuitem', { name: '导出稿件库' })).toBeDisabled();
+  });
+
+  it('空稿件库导入有效 .prompter 文件直接回调 onImportLibrary(replace)', async () => {
+    const onImportLibrary = vi.fn();
+    render(<ScriptList {...baseProps} scripts={[]} onImportLibrary={onImportLibrary} />);
+    expect(screen.getByRole('button', { name: '导入稿件库' })).toBeInTheDocument();
+
+    const input = screen.getByTestId('import-library-input') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [createTextFile(validLibraryText)] } });
+    });
+    expect(onImportLibrary).toHaveBeenCalledTimes(1);
+    expect(onImportLibrary.mock.calls[0][1]).toBe('replace');
+    expect(onImportLibrary.mock.calls[0][0].scripts).toHaveLength(2);
+    expect(onImportLibrary.mock.calls[0][0].filmedIds).toEqual(['1']);
+  });
+
+  it('已有稿件时导入弹出确认框，展示重复 ID 提示并支持合并与覆盖', async () => {
+    const onImportLibrary = vi.fn();
+    render(<ScriptList {...baseProps} scripts={scripts} onImportLibrary={onImportLibrary} />);
+
+    const input = screen.getByTestId('import-library-input') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [createTextFile(validLibraryText)] } });
+    });
+
+    const dialog = screen.getByRole('dialog', { name: '导入稿件库' });
+    expect(within(dialog).getByText(/含 1 篇已拍摄/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/其中 1 篇与现有稿件 ID 相同/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /合并导入/ }));
+    expect(onImportLibrary).toHaveBeenLastCalledWith(expect.objectContaining({ filmedIds: ['1'] }), 'merge');
+    expect(screen.queryByRole('dialog', { name: '导入稿件库' })).toBeNull();
+
+    // 再次导入选覆盖全部
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [createTextFile(validLibraryText)] } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: '覆盖全部' }));
+    expect(onImportLibrary).toHaveBeenLastCalledWith(expect.objectContaining({ filmedIds: ['1'] }), 'replace');
+  });
+
+  it('导入非法文件弹出错误提示框且不触发导入回调', async () => {
+    const onImportLibrary = vi.fn();
+    render(<ScriptList {...baseProps} scripts={scripts} onImportLibrary={onImportLibrary} />);
+
+    const input = screen.getByTestId('import-library-input') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [createTextFile('not-json', 'bad.prompter')] } });
+    });
+
+    const dialog = screen.getByRole('dialog', { name: '导入失败' });
+    expect(within(dialog).getByText(/无法解析文件/)).toBeInTheDocument();
+    expect(onImportLibrary).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '知道了' }));
+    expect(screen.queryByRole('dialog', { name: '导入失败' })).toBeNull();
+  });
 });

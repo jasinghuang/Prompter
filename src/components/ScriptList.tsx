@@ -1,11 +1,14 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput } from 'lucide-react';
+import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput, MoreHorizontal, Download, Upload } from 'lucide-react';
 import { Script, ScriptFilter } from '../types';
-import type { ReactNode } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
+import { parseLibrary, type ParsedLibrary } from '../lib/library';
 import { SwipeableCard } from './SwipeableCard';
 import { DropdownMenu } from './DropdownMenu';
 import { Dialog } from './Dialog';
+
+export type LibraryImportMode = 'merge' | 'replace';
 
 interface Props {
   scripts: Script[];
@@ -28,6 +31,10 @@ interface Props {
   /** 批量删除（App 层做快照供整批撤销） */
   onBatchDelete?: (ids: string[]) => void;
   onDeleteAll?: () => void;
+  /** 导出稿件库（.prompter 文件） */
+  onExportLibrary?: () => void;
+  /** 导入稿件库（合并或覆盖） */
+  onImportLibrary?: (data: ParsedLibrary, mode: LibraryImportMode) => void;
 }
 
 type SortKey = 'date' | 'title' | 'chars';
@@ -53,11 +60,13 @@ function loadSort(): { sort: SortKey; asc: boolean } {
   return { sort: 'date', asc: false };
 }
 
-export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll }: Props) {
+export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary }: Props) {
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pendingImport, setPendingImport] = useState<ParsedLibrary | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   // 文件夹/星标过滤与移动弹层（受控：App 传入时跨视图保持，否则内部管理）
   const [innerFilter, setInnerFilter] = useState<ScriptFilter>({ kind: 'all' });
   const filter = filterProp ?? innerFilter;
@@ -75,10 +84,12 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
   const BATCH_MOVE = '__batch__';
 
-  // 筛选下拉菜单（稿件范围）
-  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  // 下拉菜单（筛选 / 头部更多操作，同时只开一个）
+  const [openMenu, setOpenMenu] = useState<'filter' | 'more' | null>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
-  const closeFilterMenu = useCallback(() => setFilterMenuOpen(false), []);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeMenu = useCallback(() => setOpenMenu(null), []);
 
   const filterTitle = filter.kind === 'all' ? '全部稿件' : filter.kind === 'starred' ? '星标稿件' : filter.name;
 
@@ -192,14 +203,50 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
     exitSelectMode();
   }, [selected, onMoveToFolder, exitSelectMode]);
 
+  const handleImportFileChange = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !onImportLibrary) return;
+    let text: string;
+    try {
+      text = typeof file.text === 'function'
+        ? await file.text()
+        : await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ''));
+          reader.onerror = () => reject(reader.error ?? new Error('read failed'));
+          reader.readAsText(file);
+        });
+    } catch {
+      setImportError('读取文件失败，请重试');
+      return;
+    }
+    const result = parseLibrary(text);
+    if (!result.ok) {
+      setImportError(result.error);
+      return;
+    }
+    if (scripts.length === 0) {
+      onImportLibrary(result.data, 'replace');
+    } else {
+      setPendingImport(result.data);
+    }
+  }, [onImportLibrary, scripts.length]);
+
+  const overlapCount = useMemo(() => {
+    if (!pendingImport) return 0;
+    const existingIds = new Set(scripts.map((s) => s.id));
+    return pendingImport.scripts.filter((s) => existingIds.has(s.id)).length;
+  }, [pendingImport, scripts]);
+
   useEffect(() => {
-    if (!selectMode || confirmClear || movingId || creatingFolder || confirmBatchDelete) return;
+    if (!selectMode || confirmClear || movingId || creatingFolder || confirmBatchDelete || pendingImport || importError) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') exitSelectMode();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmClear, movingId, creatingFolder, selectMode, confirmBatchDelete, exitSelectMode]);
+  }, [confirmClear, movingId, creatingFolder, selectMode, confirmBatchDelete, pendingImport, importError, exitSelectMode]);
 
   // 记忆排序偏好（skip mount to avoid writing back the just-loaded defaults）
   const sortMounted = useRef(false);
@@ -263,15 +310,59 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               </button>
             ) : (
               <>
-                {onDeleteAll && (
-                  <button
-                    onClick={() => setConfirmClear(true)}
-                    disabled={scripts.length === 0}
-                    aria-label="清空全部稿件"
-                    className="flex h-[var(--control-height)] w-[var(--control-height)] items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96] disabled:pointer-events-none disabled:opacity-30"
-                  >
-                    <Trash2 size={17} />
-                  </button>
+                {(onImportLibrary || onExportLibrary || onDeleteAll) && (
+                  <div className="relative">
+                    <button
+                      ref={moreButtonRef}
+                      onClick={() => setOpenMenu((m) => (m === 'more' ? null : 'more'))}
+                      aria-label="更多操作"
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu === 'more'}
+                      className="flex h-[var(--control-height)] w-[var(--control-height)] items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
+                    >
+                      <MoreHorizontal size={18} />
+                    </button>
+                    {openMenu === 'more' && (
+                      <DropdownMenu anchor={moreButtonRef} label="更多操作" align="end" onClose={closeMenu}>
+                        {onImportLibrary && (
+                          <ActionMenuItem
+                            icon={<Upload size={15} />}
+                            label="导入稿件库"
+                            onClick={() => { closeMenu(); fileInputRef.current?.click(); }}
+                          />
+                        )}
+                        {onExportLibrary && (
+                          <ActionMenuItem
+                            icon={<Download size={15} />}
+                            label="导出稿件库"
+                            disabled={scripts.length === 0}
+                            onClick={() => { closeMenu(); onExportLibrary(); }}
+                          />
+                        )}
+                        {onDeleteAll && (onImportLibrary || onExportLibrary) && (
+                          <div role="separator" className="my-1 h-px bg-white/10" />
+                        )}
+                        {onDeleteAll && (
+                          <ActionMenuItem
+                            icon={<Trash2 size={15} />}
+                            label="清空全部稿件"
+                            danger
+                            disabled={scripts.length === 0}
+                            onClick={() => { closeMenu(); setConfirmClear(true); }}
+                          />
+                        )}
+                      </DropdownMenu>
+                    )}
+                  </div>
+                )}
+                {onImportLibrary && (
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    data-testid="import-library-input"
+                    className="hidden"
+                    onChange={handleImportFileChange}
+                  />
                 )}
                 <button
                   onClick={() => {
@@ -336,33 +427,33 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
             <div className="relative min-w-0 max-w-full">
               <button
                 ref={filterButtonRef}
-                onClick={() => setFilterMenuOpen((v) => !v)}
+                onClick={() => setOpenMenu((m) => (m === 'filter' ? null : 'filter'))}
                 aria-label="筛选"
                 title={filterTitle}
                 aria-haspopup="menu"
-                aria-expanded={filterMenuOpen}
+                aria-expanded={openMenu === 'filter'}
                 className="flex h-[var(--control-height)] max-w-full items-center gap-2 rounded-full chip-glass px-4 text-left transition-colors hover:bg-white/12"
               >
                 <span className="truncate text-sm font-semibold text-white">{filterTitle}</span>
                 <ChevronDown
                   size={13}
-                  className={`shrink-0 text-secondary transition-transform duration-200 ${filterMenuOpen ? 'rotate-180' : ''}`}
+                  className={`shrink-0 text-secondary transition-transform duration-200 ${openMenu === 'filter' ? 'rotate-180' : ''}`}
                 />
                 <span className="ml-auto shrink-0 text-[13px] tabular-nums text-secondary">{filtered.length}</span>
               </button>
-              {filterMenuOpen && (
-                <DropdownMenu anchor={filterButtonRef} label="稿件范围" onClose={closeFilterMenu}>
+              {openMenu === 'filter' && (
+                <DropdownMenu anchor={filterButtonRef} label="稿件范围" onClose={closeMenu}>
                   <MenuOption
                     icon={<FileText size={15} />}
                     label="全部稿件"
                     checked={filter.kind === 'all'}
-                    onClick={() => { setFilter({ kind: 'all' }); closeFilterMenu(); }}
+                    onClick={() => { setFilter({ kind: 'all' }); closeMenu(); }}
                   />
                   <MenuOption
                     icon={<Star size={15} />}
                     label="星标稿件"
                     checked={filter.kind === 'starred'}
-                    onClick={() => { setFilter({ kind: 'starred' }); closeFilterMenu(); }}
+                    onClick={() => { setFilter({ kind: 'starred' }); closeMenu(); }}
                   />
                   {folders.length > 0 && (
                     <>
@@ -374,7 +465,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                           icon={<Folder size={15} />}
                           label={f}
                           checked={filter.kind === 'folder' && filter.name === f}
-                          onClick={() => { setFilter({ kind: 'folder', name: f }); closeFilterMenu(); }}
+                          onClick={() => { setFilter({ kind: 'folder', name: f }); closeMenu(); }}
                         />
                       ))}
                     </>
@@ -422,10 +513,18 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
 
         {filtered.length === 0 ? (
           scripts.length === 0 ? (
-            /* true empty — reason only, no duplicate create action */
+            /* true empty — reason only, no duplicate create action; import shortcut when supported */
             <div className="flex flex-col items-center justify-center py-24 text-center">
               <FileText size={40} className="mb-4 text-white/10" />
               <p className="text-sm text-text-muted">暂无稿件</p>
+              {onImportLibrary && (
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="mt-4 flex h-[var(--control-height)] items-center gap-2 rounded-full chip-glass px-5 text-sm font-medium text-white/80 transition-colors hover:bg-white/12 hover:text-white active:scale-[0.96]"
+                >
+                  <Upload size={15} />导入稿件库
+                </button>
+              )}
             </div>
           ) : (
             /* folder-empty — 该过滤条件下没有稿件（派生模型下很快被守卫弹回「全部」，兜底展示） */
@@ -594,7 +693,103 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
         </Dialog>
       )}
 
+      {/* Import Library Dialog — Merge vs Replace */}
+      {pendingImport && (
+        <Dialog label="导入稿件库" onClose={() => setPendingImport(null)}>
+          <div className="relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/10 glass-surface">
+            <header className="shrink-0 px-8 pt-8">
+              <h3 className="text-page-title text-white">导入稿件库</h3>
+            </header>
+            <div className="space-y-1.5 overflow-y-auto px-8 py-3 text-sm text-secondary">
+              <p>
+                解析到 <span className="font-semibold text-white">{pendingImport.scripts.length}</span> 篇稿件
+                {pendingImport.filmedIds.length > 0 ? `（含 ${pendingImport.filmedIds.length} 篇已拍摄）` : ''}。
+              </p>
+              {overlapCount > 0 && (
+                <p>其中 {overlapCount} 篇与现有稿件 ID 相同，合并导入将更新对应稿件。</p>
+              )}
+              {pendingImport.skippedCount > 0 && (
+                <p className="text-meta text-text-muted">已跳过 {pendingImport.skippedCount} 条格式异常记录。</p>
+              )}
+            </div>
+            <footer className="shrink-0 flex flex-col gap-2 px-8 pb-8 pt-2">
+              <button
+                onClick={() => {
+                  onImportLibrary?.(pendingImport, 'merge');
+                  setPendingImport(null);
+                }}
+                className="min-h-11 w-full rounded-xl bg-accent py-3 text-sm font-semibold text-canvas transition-[opacity,translate,scale,background-color] active:scale-[0.96]"
+              >
+                合并导入（保留现有）
+              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPendingImport(null)}
+                  className="min-h-11 flex-1 rounded-xl bg-white/5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 active:scale-[0.96]"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={() => {
+                    onImportLibrary?.(pendingImport, 'replace');
+                    setPendingImport(null);
+                  }}
+                  className="min-h-11 flex-1 rounded-xl bg-red-500/15 py-3 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/25 active:scale-[0.96]"
+                >
+                  覆盖全部
+                </button>
+              </div>
+            </footer>
+          </div>
+        </Dialog>
+      )}
+
+      {/* Import Error Dialog */}
+      {importError && (
+        <Dialog label="导入失败" onClose={() => setImportError(null)}>
+          <div className="relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/10 glass-surface">
+            <header className="shrink-0 px-8 pt-8">
+              <h3 className="text-page-title text-white">导入失败</h3>
+            </header>
+            <div className="overflow-y-auto px-8 py-3">
+              <p className="text-sm text-secondary">{importError}</p>
+            </div>
+            <footer className="shrink-0 px-8 pb-8 pt-2">
+              <button
+                onClick={() => setImportError(null)}
+                className="min-h-11 w-full rounded-xl bg-white/10 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/15 active:scale-[0.96]"
+              >
+                知道了
+              </button>
+            </footer>
+          </div>
+        </Dialog>
+      )}
+
     </div>
+  );
+}
+
+/** 菜单动作行（头部「更多操作」下拉内） */
+function ActionMenuItem({ icon, label, danger, disabled, onClick }: {
+  icon?: React.ReactNode;
+  label: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      role="menuitem"
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex min-h-11 w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-white/10 active:bg-white/15 disabled:pointer-events-none disabled:opacity-35 ${
+        danger ? 'text-red-400' : 'text-white/85'
+      }`}
+    >
+      {icon && <span className={`shrink-0 ${danger ? 'text-red-400' : 'text-secondary'}`}>{icon}</span>}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
   );
 }
 
