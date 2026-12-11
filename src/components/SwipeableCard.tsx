@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Edit3, Folder, Star, Trash2, X } from 'lucide-react';
+import { Check, CircleCheck, Edit3, Folder, Star, Trash2, X } from 'lucide-react';
 import { Script, DEFAULT_SETTINGS } from '../types';
 import { estimateDurationSeconds } from '../lib/speed';
 import { formatTime } from '../lib/format';
@@ -41,6 +41,7 @@ interface Props {
 }
 
 export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SETTINGS.scrollSpeed, starred, highlighted, selectMode, isSelected, onToggleSelect, onLongPress, onToggleStar, onOpenFolderPicker, onOpen, onEdit, onDelete, onToggleFilmed }: Props) {
+  const displayTitle = script.title.trim() || '未命名稿件';
   // 删除退场：先播放收起动画，动画结束才真正 onDelete（配合上层撤销机制）
   const [exiting, setExiting] = useState(false);
   const beginExit = useCallback(() => setExiting(true), []);
@@ -83,7 +84,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
 
   const handleCardClick = () => {
     if (longPressFiredRef.current) {
-      longPressFiredRef.current = false; // 长按刚触发，吞掉这次 click
+      longPressFiredRef.current = false;
       return;
     }
     if (selectMode) {
@@ -107,7 +108,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
     : isFilmed
       ? 'border-green-500/30 bg-green-500/[0.06]'
       : highlighted
-        ? 'border-accent/45 bg-surface shadow-[0_0_22px_rgba(212,164,50,0.14)]'
+        ? 'border-accent/45 bg-raised'
         : 'border-border bg-surface hover:border-[#3A3A42] hover:bg-[#17171B]';
 
   return (
@@ -118,7 +119,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
       onPointerMove={handleRootPointerMove}
       onPointerUp={cancelLongPress}
       onPointerCancel={cancelLongPress}
-      onContextMenu={(e) => e.preventDefault()} // Android 长按会弹系统菜单
+      onContextMenu={(e) => e.preventDefault()}
       {...(selectMode || exiting ? {} : bind)}
     >
       {/* 多选圈（右上角） */}
@@ -133,14 +134,11 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
         </div>
       )}
 
-      {/* Filmed indicators — fixed, do not slide with content */}
-      {isFilmed && (
-        <div className="absolute inset-y-0 left-0 z-10 w-[3px] rounded-l-2xl bg-green-500" />
-      )}
       {/* Right swipe (→): filmed action on the left */}
-      <div className="absolute inset-y-0 left-0 flex w-[72px] items-center justify-center rounded-l-2xl transition-opacity duration-200"
+      <div
+        className="absolute inset-y-0 left-0 flex w-[72px] items-center justify-center rounded-l-2xl transition-opacity duration-200"
         style={{
-          background: swipeX > REVEAL_FILMED_PX ? (isFilmed ? '#52525B' : '#22C55E') : 'transparent',
+          background: swipeX > REVEAL_FILMED_PX ? (isFilmed ? '#52525B' : 'var(--color-success)') : 'transparent',
           opacity: swipeX > REVEAL_FILMED_PX ? 1 : 0,
         }}
       >
@@ -151,7 +149,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
         )}
       </div>
 
-      {/* Left swipe hint (←): 阶段1后红区左侧的确认引导（CF13） */}
+      {/* Left swipe hint (←) */}
       <div
         className="absolute inset-y-0 flex items-center justify-center overflow-hidden"
         style={{
@@ -168,13 +166,17 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
       </div>
 
       {/* Left swipe (←): red "删除" on the right */}
-      <div className="absolute inset-y-0 right-0 flex w-[72px] items-center justify-center rounded-r-2xl transition-opacity duration-200"
+      <div
+        className="absolute inset-y-0 right-0 flex w-[72px] items-center justify-center rounded-r-2xl transition-opacity duration-200"
         style={{
-          background: swipeX < COMMIT_DELETE_PX ? '#EF4444' : (swipeX < REVEAL_DELETE_PX ? '#DC2626' : 'transparent'),
+          background: swipeX < COMMIT_DELETE_PX ? '#B91C1C' : (swipeX < REVEAL_DELETE_PX ? 'var(--color-danger)' : 'transparent'),
           opacity: swipeX < REVEAL_DELETE_PX ? 1 : 0,
         }}
       >
-        <Trash2 size={20} strokeWidth={2.5} className="text-white transition-transform duration-150"
+        <Trash2
+          size={20}
+          strokeWidth={2.5}
+          className="text-white transition-transform duration-150"
           style={{ transform: swipeX < COMMIT_DELETE_PX ? 'scale(1.15)' : 'scale(1)' }}
         />
       </div>
@@ -182,10 +184,10 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
       {/* Card content — slides on swipe */}
       <div
         data-testid={`content-${script.id}`}
-        className="relative px-3 py-2"
+        className="relative px-3.5 py-2.5"
         style={{
           transform: `translateX(${swipeX}px)`,
-          background: swipeX !== 0 ? '#131316' : undefined,
+          background: swipeX !== 0 ? 'var(--color-surface)' : undefined,
           transition: swipingRef.current ? 'none' : 'transform 0.25s ease-out',
         }}
         onClick={handleCardClick}
@@ -193,25 +195,48 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
         <div className="flex min-h-11 items-center gap-2">
           <h3 className={`min-w-0 flex-1 text-section-title ${isFilmed ? 'text-secondary line-through' : 'text-white'}`}>
             <button
+              type="button"
               className="min-h-11 w-full truncate text-left"
-              title={script.title}
+              title={displayTitle}
               aria-pressed={selectMode ? !!isSelected : undefined}
               onClick={(event) => { event.stopPropagation(); handleCardClick(); }}
-            >{script.title}</button>
+            >
+              {displayTitle}
+            </button>
           </h3>
-          <div data-card-action className={`flex shrink-0 gap-1${selectMode ? ' invisible' : ''}`}>
+          {/* 操作区：标拍 + 编辑，与破坏性「删除」拉开间距避免误触 */}
+          <div data-card-action className={`flex shrink-0 items-center gap-0.5${selectMode ? ' invisible' : ''}`}>
             <button
+              type="button"
+              onClick={(event) => { event.stopPropagation(); onToggleFilmed(script.id); }}
+              className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                isFilmed
+                  ? 'text-green-400 hover:bg-green-500/15'
+                  : 'text-secondary hover:bg-white/10 hover:text-white'
+              }`}
+              aria-label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
+              aria-pressed={isFilmed}
+              title={isFilmed ? '取消已拍摄' : '标记已拍摄'}
+            >
+              <CircleCheck size={17} />
+            </button>
+            <button
+              type="button"
               onClick={(event) => { event.stopPropagation(); onEdit(script.id); }}
               className="flex h-11 w-11 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-white/10 hover:text-white"
               aria-label="编辑稿件"
+              title="编辑稿件"
             >
               <Edit3 size={17} />
             </button>
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/10" />
             <button
+              type="button"
               data-testid={`delete-${script.id}`}
               onClick={(event) => { event.stopPropagation(); beginExit(); }}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-secondary transition-colors hover:bg-red-500/10 hover:text-red-400"
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-danger-muted hover:text-red-400"
               aria-label="删除稿件"
+              title="删除稿件"
             >
               <Trash2 size={17} />
             </button>
@@ -222,13 +247,13 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
           <p className="line-clamp-2 text-sm leading-5 text-secondary">{script.content}</p>
         )}
 
-        {/* Separate metadata from actions so status and folder names cannot create extra rows. */}
-        <footer className="mt-2 grid grid-cols-[minmax(0,1fr)_88px_44px] items-center gap-2">
-          <div className="min-w-0 space-y-0.5 text-meta leading-4">
+        {/* 底栏：自适应宽度分组胶囊（完整展示 4–6 字中文分组名） */}
+        <footer className="mt-2.5 flex items-center gap-2">
+          <div className="min-w-0 flex-1 space-y-0.5 text-meta leading-4">
             <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <span className="shrink-0 text-secondary">{charCount}字</span>
               <span aria-hidden="true" className="text-text-muted">·</span>
-              <span className="truncate tabular-nums text-accent">约{formatTime(estimateDurationSeconds(charCount, speed))}</span>
+              <span className="truncate font-mono tabular-nums text-accent">约{formatTime(estimateDurationSeconds(charCount, speed))}</span>
             </div>
             <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-text-muted">
               {isFilmed && <span className="shrink-0 font-medium text-green-400">已拍摄</span>}
@@ -236,27 +261,29 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
             </div>
           </div>
           <button
+            type="button"
             data-card-action
             disabled={selectMode}
             onClick={(event) => { event.stopPropagation(); onOpenFolderPicker?.(); }}
             aria-label="移动到文件夹"
             title={script.folder || '移动到文件夹'}
-            className="flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-white/5 px-2.5 text-sm text-secondary transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30"
+            className="flex h-11 max-w-[148px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-white/5 px-3 text-xs font-medium text-secondary transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-30"
           >
-            <Folder size={20} className={`shrink-0 ${script.folder ? 'text-accent' : ''}`} />
+            <Folder size={15} className={`shrink-0 ${script.folder ? 'text-accent' : ''}`} />
             <span className="truncate">{script.folder || '分组'}</span>
           </button>
           <button
+            type="button"
             data-card-action
             disabled={selectMode}
             onClick={(event) => { event.stopPropagation(); onToggleStar?.(); }}
             aria-label={starred ? '取消星标' : '星标'}
             aria-pressed={!!starred}
-            className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors disabled:pointer-events-none disabled:opacity-30 ${
-              starred ? 'border-accent/30 bg-accent/15 text-accent' : 'border-border bg-white/5 text-secondary hover:bg-white/10 hover:text-white'
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:pointer-events-none disabled:opacity-30 ${
+              starred ? 'border-accent/30 bg-accent-muted text-accent' : 'border-border bg-white/5 text-secondary hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Star size={20} fill={starred ? 'currentColor' : 'none'} />
+            <Star size={18} fill={starred ? 'currentColor' : 'none'} />
           </button>
         </footer>
       </div>

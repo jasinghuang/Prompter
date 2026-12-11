@@ -47,11 +47,11 @@ function renderTel(settings: TeleprompterSettings = DEFAULT_SETTINGS) {
 }
 
 describe('Teleprompter 读完行为', () => {
-  it('读完：停止播放，不标记/不返回，提示条引导点时间回顶（对齐 iOS）', () => {
+  it('读完：停止播放，不标记/不返回，提示条引导回到开头', () => {
     const h = renderTel();
     act(() => reachEnd!());
     expect(h.onBack).not.toHaveBeenCalled();
-    expect(screen.getByText('已读完，点击时间回到顶部')).toBeInTheDocument();
+    expect(screen.getByText('已读完，点击回到开头重新开始')).toBeInTheDocument();
   });
 
   it('顶栏圆形「标记已拍摄」按钮：点击回调并弹 toast', () => {
@@ -145,22 +145,22 @@ describe('Teleprompter 回到顶部（点击顶栏时间，对齐 iOS）', () =>
     return document.querySelector('.teleprompter-touch') as HTMLElement;
   }
 
-  it('读完（停在末尾）显示提示条；点击时间回顶后滚动归零、提示消失', () => {
+  it('读完（停在末尾）显示提示条；点击回顶后滚动归零、提示消失', () => {
     renderTel();
     const vp = viewport();
     setScroll(vp, { contentHeight: 1000, clientHeight: 500, scrollTop: 500 });
     act(() => reachEnd!());
-    expect(screen.getByText('已读完，点击时间回到顶部')).toBeInTheDocument();
+    expect(screen.getByText('已读完，点击回到开头重新开始')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('回到顶部'));
     expect(vp.scrollTop).toBe(0);
     act(() => { fireEvent.scroll(vp); });
-    expect(screen.queryByText('已读完，点击时间回到顶部')).toBeNull();
+    expect(screen.queryByText('已读完，点击回到开头重新开始')).toBeNull();
   });
 
   it('未读完时（仅滚到底、暂停）不显示提示条', () => {
     renderTel();
     setScroll(viewport(), { contentHeight: 1000, clientHeight: 500, scrollTop: 500 });
-    expect(screen.queryByText('已读完，点击时间回到顶部')).toBeNull();
+    expect(screen.queryByText('已读完，点击回到开头重新开始')).toBeNull();
   });
 
   it('点击时间回顶：计时归零并暂停', () => {
@@ -378,11 +378,60 @@ it('播放时拖动正文会暂停，松手不误触恢复播放', () => {
 });
 
 
-it('设置打开时隐藏阅读标线，关闭后恢复', () => {
+it('设置打开时保持阅读标线可见以便实时对照，同时隐藏底部控制条防重叠', () => {
   renderTel();
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
   fireEvent.click(screen.getByLabelText('设置'));
-  expect(document.querySelector('[data-reading-guides]')).toBeNull();
+  expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
+  expect(document.querySelector('.glass-bar')!.className).toContain('pointer-events-none');
   fireEvent.click(screen.getByLabelText('关闭设置'));
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
+  expect(document.querySelector('.glass-bar')!.className).not.toContain('pointer-events-none');
+});
+
+it('空稿件进入提词器展示空态引导并拦截空转播放', () => {
+  const onBack = vi.fn();
+  render(
+    <Teleprompter
+      script={{ ...script, content: '   ' }}
+      settings={DEFAULT_SETTINGS}
+      index={0}
+      onIndexChange={vi.fn()}
+      onChangeSettings={vi.fn()}
+      onBack={onBack}
+      isFilmed={false}
+      onToggleFilmed={vi.fn()}
+    />
+  );
+  expect(screen.getByText('这篇稿件还没有内容')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '开始提词' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '返回稿件列表' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+});
+
+it('开启 3 秒倒计时后点击开始提词先倒数 3-2-1 再进入滚动，且 Esc 可取消', () => {
+  vi.useFakeTimers();
+  renderTel({ ...DEFAULT_SETTINGS, countdownSeconds: 3 });
+  fireEvent.click(screen.getByRole('button', { name: '开始提词' }));
+  expect(screen.getByText('3')).toBeInTheDocument();
+  act(() => { vi.advanceTimersByTime(1000); });
+  expect(screen.getByText('2')).toBeInTheDocument();
+  fireEvent.keyDown(window, { code: 'Escape' });
+  expect(screen.queryByText('2')).toBeNull();
+  // 再次开始并完整走完 3 秒进入播放（每秒 setTimeout 在下一轮 effect 注册，逐秒推进）
+  fireEvent.click(screen.getByRole('button', { name: '开始提词' }));
+  act(() => { vi.advanceTimersByTime(1000); });
+  act(() => { vi.advanceTimersByTime(1000); });
+  act(() => { vi.advanceTimersByTime(1000); });
+  const calls = vi.mocked(useAutoScroll).mock.calls;
+  expect(calls[calls.length - 1][0].running).toBe(true);
+  vi.useRealTimers();
+});
+
+it('快捷键 R 回到顶部，Esc 返回列表', () => {
+  const h = renderTel();
+  fireEvent.keyDown(window, { code: 'KeyR' });
+  expect(screen.getByText('已回到开头')).toBeInTheDocument();
+  fireEvent.keyDown(window, { code: 'Escape' });
+  expect(h.onBack).toHaveBeenCalledTimes(1);
 });

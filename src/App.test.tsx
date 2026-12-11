@@ -35,13 +35,14 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('返回')).toBeInTheDocument());
   });
 
-  it('空行模式拆分：按空行切分为多篇并返回列表', async () => {
+  it('空行模式拆分：按空行切分为多篇并返回列表（替换原稿）', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /新建稿件/ }));
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), {
       target: { value: '标题甲\n内容甲\n\n标题乙\n内容乙' },
     });
     fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
+    fireEvent.click(screen.getByRole('button', { name: '拆分并替换原稿' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
@@ -59,6 +60,7 @@ describe('App', () => {
     fireEvent.click(within(row).getByRole('button', { name: '关键词' }));
     fireEvent.change(screen.getByPlaceholderText('输入拆分关键词'), { target: { value: '主持人：' } });
     fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
+    fireEvent.click(screen.getByRole('button', { name: '拆分并替换原稿' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
@@ -66,16 +68,17 @@ describe('App', () => {
     expect(scripts.map((s: { title: string }) => s.title)).toEqual(['主持人：大家好', '开场白']);
   });
 
-  it('智能拆分的产物继承父稿件的文件夹', async () => {
+  it('智能拆分的产物继承父稿件的文件夹（支持保留原稿）', async () => {
     localStorage.setItem('prompter_scripts', JSON.stringify([
       { id: '1', title: '批次', content: '甲段\n\n乙段', createdAt: 1, updatedAt: 1, folder: '带货' },
     ]));
     render(<App />);
-    fireEvent.click(screen.getAllByLabelText('编辑稿件')[0]); // 列表卡片编辑进入编辑页（播放页编辑入口已对齐 iOS 移除）
+    fireEvent.click(screen.getAllByLabelText('编辑稿件')[0]);
     fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
+    fireEvent.click(screen.getByRole('button', { name: '拆分并保留原稿' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
     expect(scripts.every((s: { folder?: string }) => s.folder === '带货')).toBe(true);
   });
 
@@ -183,7 +186,7 @@ describe('App', () => {
     expect(JSON.parse(localStorage.getItem('prompter_filmed')!)).toContain('1');
   });
 
-  it('撤销提示 2 秒后自动消失', async () => {
+  it('撤销提示 5.5 秒后自动消失', async () => {
     localStorage.setItem('prompter_scripts', JSON.stringify([
       { id: '1', title: '甲', content: '内容一', createdAt: 1, updatedAt: 1 },
     ]));
@@ -191,8 +194,8 @@ describe('App', () => {
     fireEvent.click(screen.getByTestId('delete-1'));
     fireEvent(screen.getByTestId('content-1').parentElement!, new Event('animationend', { bubbles: true }));
     await waitFor(() => expect(screen.getByText('撤销删除')).toBeInTheDocument());
-    await waitFor(() => expect(screen.queryByText('撤销删除')).toBeNull(), { timeout: 3000 });
-  });
+    await waitFor(() => expect(screen.queryByText('撤销删除')).toBeNull(), { timeout: 6500 });
+  }, 8000);
 });
 
 it.each(['all', 'starred'])('文件夹名 %s 不与系统筛选冲突，播放往返后保留过滤范围', (folder) => {

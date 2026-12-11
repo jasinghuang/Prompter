@@ -61,26 +61,26 @@ describe('ScriptEditor', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('标题输入框 placeholder 使用 white/30', () => {
+  it('标题输入框使用全局合规对比度 placeholder（不再降暗为 white/30）', () => {
     render(<ScriptEditor {...makeProps()} />);
-    const el = screen.getByPlaceholderText('稿件标题');
-    expect(el.className).toContain('placeholder-white/30');
+    const el = screen.getByLabelText('稿件标题');
+    expect(el.className).not.toContain('placeholder-white/30');
     expect(el.className).not.toContain('#71717A');
   });
 
-  it('正文文字为白色（非 white/50），placeholder 使用 white/30', () => {
+  it('正文文字为白色（非 white/50），使用全局合规对比度 placeholder', () => {
     render(<ScriptEditor {...makeProps()} />);
     const el = screen.getByPlaceholderText('在此输入或粘贴提词稿件...');
     expect(el.className).toContain('text-white');
     expect(el.className).not.toContain('text-white/50');
-    expect(el.className).toContain('placeholder-white/30');
+    expect(el.className).not.toContain('placeholder-white/30');
     expect(el.className).not.toContain('#71717A');
   });
 
   it('返回按钮与标题输入框同一行（左侧，胶囊壳包裹）', () => {
     render(<ScriptEditor {...makeProps()} />);
     const back = screen.getByTitle('返回');
-    const title = screen.getByPlaceholderText('稿件标题');
+    const title = screen.getByLabelText('稿件标题');
     // 胶囊壳与标题同处标题行，按钮在壳内居中
     const capsule = back.parentElement!;
     expect(capsule.className).toContain('rounded-full');
@@ -107,7 +107,7 @@ describe('ScriptEditor', () => {
     render(<ScriptEditor {...makeProps()} />);
     const row = splitRow();
     const pill = row.querySelector('[data-segmented-pill]');
-    const title = screen.getByPlaceholderText('稿件标题');
+    const title = screen.getByLabelText('稿件标题');
     expect(splitButton().parentElement).toBe(row);
     expect(pill).not.toBeNull();
     expect(row.contains(pill)).toBe(true);
@@ -158,12 +158,25 @@ describe('ScriptEditor', () => {
     expect(splitButton().disabled).toBe(false);
   });
 
-  it('点击智能拆分传入编辑器当前内容（不等待防抖保存）', () => {
+  it('点击智能拆分弹出确认框，可选择保留或替换原稿并传入当前内容', () => {
     const onSplit = vi.fn();
     render(<ScriptEditor {...makeProps({ script: makeScript({ content: '旧内容' }), onSplit })} />);
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), { target: { value: '新\n\n内容' } });
     fireEvent.click(splitButton());
-    expect(onSplit).toHaveBeenCalledWith('新\n\n内容');
+    expect(onSplit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '拆分并保留原稿' }));
+    expect(onSplit).toHaveBeenCalledWith('新\n\n内容', { keepOriginal: true });
+  });
+
+  it('编辑页展示实时字数、预估时长与自动保存状态', () => {
+    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '一二三四五' }) })} />);
+    expect(screen.getByText('5字')).toBeInTheDocument();
+    expect(screen.getByText('已自动保存')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), { target: { value: '一二三四五六七八九十' } });
+    expect(screen.getByText('10字')).toBeInTheDocument();
+    expect(screen.getByText('保存中…')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByText('已自动保存')).toBeInTheDocument();
   });
 
   it('分组行：未分组默认高亮，点选文件夹回调 onFolderChange', () => {

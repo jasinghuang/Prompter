@@ -19,6 +19,12 @@ export type TextAlign = 'left' | 'center' | 'right';
 /** 智能拆分模式：paragraph=按空行 / keyword=按关键词 */
 export type SplitMode = 'paragraph' | 'keyword';
 
+/** 视线引导条纵向位置：top=偏上贴近镜头 / center=居中适配分光镜 */
+export type GuidePosition = 'top' | 'center';
+
+/** 开拍倒计时秒数：0=立即开始 / 3=3秒准备缓冲 */
+export type CountdownSeconds = 0 | 3;
+
 export interface TeleprompterSettings {
   fontSize: number;
   letterSpacing: number;
@@ -33,6 +39,10 @@ export interface TeleprompterSettings {
   splitMode: SplitMode;
   /** 智能拆分关键词（空字符串 = 未设置），默认 '' */
   splitKeyword: string;
+  /** 视线引导带位置，默认 top（贴近横屏/平板上方镜头） */
+  guidePosition: GuidePosition;
+  /** 开拍前倒计时，默认 0（立即开始） */
+  countdownSeconds: CountdownSeconds;
 }
 
 export const DEFAULT_SETTINGS: TeleprompterSettings = {
@@ -45,6 +55,8 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
   textAlign: 'left',
   splitMode: 'paragraph',
   splitKeyword: '',
+  guidePosition: 'top',
+  countdownSeconds: 0,
 };
 
 export const FONT_SIZE_MIN = 24;

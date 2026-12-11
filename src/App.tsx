@@ -3,7 +3,7 @@ import { Undo2 } from 'lucide-react';
 
 import { ScriptList, type LibraryImportMode } from './components/ScriptList';
 import { StorageNotice } from './components/StorageNotice';
-import { ScriptEditor } from './components/ScriptEditor';
+import { ScriptEditor, type SplitOptions } from './components/ScriptEditor';
 import { Teleprompter } from './components/Teleprompter';
 import { AddToHomeScreenPrompt } from './components/AddToHomeScreenPrompt';
 import { useScripts } from './store/useScripts';
@@ -17,8 +17,8 @@ type View = 'list' | 'prompter' | 'editor';
 
 const POS_KEY = 'prompter_pos_';
 
-/** 撤销删除的快照与展示时长（支持单篇与整批） */
-const UNDO_WINDOW_MS = 2000;
+/** 撤销删除的快照与展示时长（支持单篇与整批，5.5 秒充足反悔窗口） */
+export const UNDO_WINDOW_MS = 5500;
 interface DeletedSnapshot {
   script: Script;
   index: number;
@@ -53,12 +53,14 @@ export default function App() {
   const [listFilter, setListFilter] = useState<ScriptFilter>({ kind: 'all' });
   // 提词器当前阅读位置（受控，退出播放时保存）
   const [prompterIndex, setPrompterIndex] = useState(0);
-  // 删除撤销：快照 + 2 秒展示窗口
+  // 删除撤销：快照 + 5.5 秒展示窗口
   const [undoable, setUndoable] = useState<UndoableDelete | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 导出/导入成功轻提示（2.5 秒自动消失）
+  // 导出/导入/拆分成功轻提示（2.5 秒自动消失）
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 底部 PWA 安装提示是否可见（联动列表预留底距）
+  const [installPromptVisible, setInstallPromptVisible] = useState(false);
 
   const storageItems = [
     { label: '稿件', ...scriptsPersistence },
@@ -168,7 +170,7 @@ export default function App() {
     setView('editor');
   };
 
-  const handleSplit = (content: string) => {
+  const handleSplit = (content: string, options?: SplitOptions) => {
     if (!active) return;
     const segments =
       settings.splitMode === 'keyword' && settings.splitKeyword
@@ -180,8 +182,11 @@ export default function App() {
       const title = lines[0].trim();
       importScript(title, seg, active.folder); // 拆分产物继承父稿件分组
     }
-    deleteScript(active.id);
+    if (!options?.keepOriginal) {
+      deleteScript(active.id);
+    }
     setView('list');
+    showStatus(`已拆分为 ${segments.length} 篇稿件`);
   };
 
   if (view === 'prompter' && active) {
@@ -207,6 +212,7 @@ export default function App() {
       <ScriptEditor
         notice={notice}
         script={active}
+        speed={settings.scrollSpeed}
         folder={active.folder}
         folders={folders}
         onFolderChange={(f) => moveToFolder(active.id, f)}
@@ -244,16 +250,29 @@ export default function App() {
         onDeleteAll={clearAll}
         onExportLibrary={handleExportLibrary}
         onImportLibrary={handleImportLibrary}
+        hasInstallPrompt={installPromptVisible}
       />
-      {/* 撤销删除（2 秒窗口，置顶显示）。
-          居中用 inset-x-0 mx-auto w-fit，不用 translate —— Tailwind v4 的
-          translate 工具类是独立 translate 属性，会和 keyframe 里的 transform 叠加导致跳动 */}
+      {/* 撤销删除（5.5 秒窗口，底部拇指可达区显示，避开安装条） */}
       {undoable && (
-        <div className="toast-in fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[95] mx-auto w-fit">
+        <div
+          role="status"
+          aria-live="polite"
+          className={`toast-in fixed inset-x-0 z-[95] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full border border-accent/30 surface-raised glass-surface py-1.5 pl-4 pr-2 shadow-2xl ${
+            installPromptVisible
+              ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]'
+              : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
+          <span className="truncate text-sm text-secondary">
+            {undoable.items.length === 1
+              ? `已删除「${undoable.items[0].script.title.trim() || '未命名稿件'}」`
+              : `已删除 ${undoable.items.length} 篇稿件`}
+          </span>
           <button
+            type="button"
             onClick={handleUndoDelete}
             aria-label="撤销删除"
-            className="flex items-center gap-1.5 rounded-full border border-accent/30 glass-surface px-5 py-2.5 text-sm font-semibold text-accent shadow-2xl transition-colors hover:bg-white/10 active:scale-[0.96]"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-muted px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent/25 active:scale-[0.96]"
           >
             <Undo2 size={14} />
             撤销删除
@@ -261,13 +280,13 @@ export default function App() {
         </div>
       )}
       {!undoable && statusToast && (
-        <div role="status" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[80] mx-auto w-fit">
-          <div className="rounded-full border border-white/10 glass-surface px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
+        <div role="status" aria-live="polite" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[80] mx-auto w-fit">
+          <div className="rounded-full border border-white/10 surface-raised glass-surface px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
             {statusToast}
           </div>
         </div>
       )}
-      <AddToHomeScreenPrompt />
+      <AddToHomeScreenPrompt onVisibilityChange={setInstallPromptVisible} />
     </>
   );
 }

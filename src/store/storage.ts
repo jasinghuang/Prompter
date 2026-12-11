@@ -106,6 +106,10 @@ export function loadSettings(): Loaded<TeleprompterSettings> {
     else if (parsed.splitMode !== undefined) invalid = true;
     if (typeof parsed.splitKeyword === 'string') value.splitKeyword = parsed.splitKeyword;
     else if (parsed.splitKeyword !== undefined) invalid = true;
+    if (parsed.guidePosition === 'top' || parsed.guidePosition === 'center') value.guidePosition = parsed.guidePosition;
+    else if (parsed.guidePosition !== undefined) invalid = true;
+    if (parsed.countdownSeconds === 0 || parsed.countdownSeconds === 3) value.countdownSeconds = parsed.countdownSeconds;
+    else if (parsed.countdownSeconds !== undefined) invalid = true;
     return { value, invalid };
   });
 }

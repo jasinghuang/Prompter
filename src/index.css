@@ -76,6 +76,9 @@ html, body, #root {
 
 html {
   background: var(--color-canvas);
+  color-scheme: dark;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-width: thin;
 }
 
 body {
@@ -85,6 +88,12 @@ body {
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
+  caret-color: var(--color-accent);
+}
+
+::selection {
+  background: rgba(212, 164, 50, 0.3);
+  color: var(--color-text-primary);
 }
 
 .word { display: inline; }
@@ -110,24 +119,46 @@ button { touch-action: manipulation; cursor: pointer; }
    层级靠「表面明度 + 1px 发丝线」表达，不靠阴影。
    ================================================================ */
 
+.surface-raised,
 .glass-surface {
   background: var(--color-raised);
 }
 
+.surface-card,
 .glass-card {
   background: var(--color-surface);
 }
 
+.surface-bar,
 .glass-bar {
   background: var(--color-canvas);
 }
 
+.surface-button,
 .glass-button {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Chip 底：与 glass-button 同色。用于悬浮在纯色背景上的胶囊（筛选/排序/分组等） */
+/* Chip 底：与 surface-button 同色。用于悬浮在纯色背景上的胶囊（筛选/排序/分组等） */
+.surface-chip,
 .chip-glass { background: rgba(255, 255, 255, 0.08); }
+
+/* 提词阅读区上下暗角渐隐：防止正文与顶栏/暂停控制栏硬切，同时轻度聚焦视线带 */
+.prompter-vignette-top {
+  background: linear-gradient(to bottom, var(--color-canvas) 0%, rgba(10, 10, 11, 0.72) 48%, transparent 100%);
+}
+.prompter-vignette-bottom {
+  background: linear-gradient(to top, var(--color-canvas) 0%, rgba(10, 10, 11, 0.78) 52%, transparent 100%);
+}
+.reading-guide-bar {
+  background: var(--color-accent);
+  opacity: 0.92;
+}
+
+/* 设置抽屉底部滚动提示暗角 */
+.drawer-scroll-fade {
+  background: linear-gradient(to top, var(--color-raised) 0%, rgba(26, 26, 31, 0) 100%);
+}
 
 /* Swipe shake — 越过删除阈值时的纯视觉震动反馈（不用 navigator.vibrate，iOS 兼容） */
 @keyframes swipe-shake {
@@ -168,11 +199,26 @@ button { touch-action: manipulation; cursor: pointer; }
 }
 .play-hint { animation: hint-pulse 2.4s ease-in-out infinite; }
 
-/* 化妆镜卡片入场 */
+/* 化妆镜卡片与弹窗入场 */
 @keyframes mirror-pop {
-  from { transform: scale(0.94); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from { transform: scale(0.95) translateY(6px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
 }
+@keyframes drawer-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes drawer-in-bottom {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes countdown-pop {
+  0% { transform: scale(1.18); opacity: 0; }
+  25% { transform: scale(1); opacity: 1; }
+  85% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.94); opacity: 0.25; }
+}
+.countdown-pop { animation: countdown-pop 0.95s cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* ================================================================
    Reduced Motion
@@ -209,6 +255,24 @@ button:disabled { cursor: default; }
 }
 .action-primary:active { scale: 0.96; }
 .action-primary:disabled { opacity: 0.35; }
+.action-secondary {
+  display: inline-flex;
+  min-height: var(--control-height);
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-primary);
+  font-size: var(--text-control);
+  font-weight: 500;
+  transition: background-color 150ms, border-color 150ms, scale 150ms;
+}
+.action-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.16); }
+.action-secondary:active:not(:disabled) { scale: 0.96; }
+.action-secondary:disabled { opacity: 0.38; }
 .filter-chip {
   display: flex;
   min-height: var(--control-height);
@@ -253,9 +317,33 @@ button:disabled { cursor: default; }
   color: var(--color-text-primary);
 }
 .modal-frame::backdrop { background: rgb(0 0 0 / 0.65); }
-.modal-frame > div { max-height: 100%; }
+.modal-frame > div {
+  max-height: 100%;
+  animation: mirror-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .modal-frame.is-drawer { justify-content: flex-end; padding: 0; }
-.modal-frame.is-drawer::backdrop { background: rgb(0 0 0 / 0.3); }
+.modal-frame.is-drawer::backdrop { background: rgb(0 0 0 / 0.28); }
+.modal-frame.is-drawer > div {
+  animation: drawer-in-right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (orientation: portrait) and (max-width: 639px) {
+  .modal-frame.is-drawer {
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-frame.is-drawer > .settings-drawer {
+    height: auto;
+    max-height: 58dvh;
+    width: 100%;
+    max-width: none;
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 1.5rem 1.5rem 0 0;
+  }
+  .modal-frame.is-drawer > div {
+    animation: drawer-in-bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
 .range-input {
   height: 44px;
   min-width: 0;

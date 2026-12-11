@@ -15,7 +15,7 @@ export function useScripts() {
     const now = Date.now();
     const newScript: Script = {
       id: crypto.randomUUID(),
-      title: '未命名稿件',
+      title: '',
       content: '',
       createdAt: now,
       updatedAt: now,

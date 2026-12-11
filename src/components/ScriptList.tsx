@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput, MoreHorizontal, Download, Upload } from 'lucide-react';
+import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput, MoreHorizontal, Download, Upload, Search, X } from 'lucide-react';
 import { Script, ScriptFilter } from '../types';
 import type { ChangeEvent, ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
@@ -35,6 +35,8 @@ interface Props {
   onExportLibrary?: () => void;
   /** 导入稿件库（合并或覆盖） */
   onImportLibrary?: (data: ParsedLibrary, mode: LibraryImportMode) => void;
+  /** 底部 PWA 安装提示是否可见（用于预留底部留白避免遮挡最后一张卡片） */
+  hasInstallPrompt?: boolean;
 }
 
 type SortKey = 'date' | 'title' | 'chars';
@@ -60,10 +62,11 @@ function loadSort(): { sort: SortKey; asc: boolean } {
   return { sort: 'date', asc: false };
 }
 
-export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary }: Props) {
+export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary, hasInstallPrompt = false }: Props) {
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
+  const [query, setQuery] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingImport, setPendingImport] = useState<ParsedLibrary | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -118,7 +121,8 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   const sorted = useMemo(() => {
     const list = [...scripts];
     const dir = asc ? 1 : -1;
-    if (sort === 'title') list.sort((a, b) => dir * a.title.localeCompare(b.title, 'zh'));
+    const titleOf = (s: Script) => s.title.trim() || '未命名稿件';
+    if (sort === 'title') list.sort((a, b) => dir * titleOf(a).localeCompare(titleOf(b), 'zh'));
     else if (sort === 'chars') list.sort((a, b) => dir * ((charCounts.get(a.id) ?? 0) - (charCounts.get(b.id) ?? 0)));
     else list.sort((a, b) => dir * (a.createdAt - b.createdAt));
     // 分层：星标（未拍）置顶 → 普通未拍 → 已拍摄沉底（星标+已拍摄同样沉底：拍完优先）。
@@ -128,11 +132,17 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
     return [...tier(true, false), ...tier(false, false), ...tier(true, true), ...tier(false, true)];
   }, [scripts, sort, asc, charCounts, filmedIds]);
 
+  const normalizedQuery = query.trim().toLowerCase();
   const filtered = useMemo(() => {
-    if (filter.kind === 'starred') return sorted.filter((script) => script.starred);
-    if (filter.kind === 'folder') return sorted.filter((script) => script.folder === filter.name);
-    return sorted;
-  }, [sorted, filter]);
+    let base = sorted;
+    if (filter.kind === 'starred') base = base.filter((script) => script.starred);
+    else if (filter.kind === 'folder') base = base.filter((script) => script.folder === filter.name);
+    if (!normalizedQuery) return base;
+    return base.filter((script) => {
+      const displayTitle = (script.title.trim() || '未命名稿件').toLowerCase();
+      return displayTitle.includes(normalizedQuery) || script.content.toLowerCase().includes(normalizedQuery);
+    });
+  }, [sorted, filter, normalizedQuery]);
 
   const selectAllVisible = useCallback(() => {
     setSelected(new Set(filtered.map((s) => s.id)));
@@ -387,7 +397,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       )}
 
       <main
-        className="mx-auto w-full max-w-5xl flex-1 py-4"
+        className={`mx-auto w-full max-w-5xl flex-1 py-4 ${hasInstallPrompt ? 'pb-28' : ''}`}
         style={{
           paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',
@@ -413,7 +423,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               <button
                 onClick={() => setConfirmBatchDelete(true)}
                 disabled={selected.size === 0}
-                className="flex h-[var(--control-height)] shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-accent/80 transition-colors hover:bg-accent/15 hover:text-accent active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex h-[var(--control-height)] shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-red-400 transition-colors hover:bg-danger-muted hover:text-red-300 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <Trash2 size={13} /> 删除所选 {selected.size}
               </button>
@@ -421,7 +431,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
           </div>
         )}
 
-        {/* 筛选菜单 + 直出排序按钮 — 左：稿件范围+可见计数；右：日期/标题/字数（点击已选切换升降序） */}
+        {/* 筛选菜单 + 实时搜索 + 直出排序按钮 */}
         {!selectMode && scripts.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="relative min-w-0 max-w-full">
@@ -471,6 +481,28 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                     </>
                   )}
                 </DropdownMenu>
+              )}
+            </div>
+
+            <div className="order-3 relative flex h-[var(--control-height)] w-full min-w-0 items-center rounded-full border border-border bg-surface px-3.5 transition-colors focus-within:border-accent sm:order-none sm:max-w-xs sm:flex-1">
+              <Search size={15} className="shrink-0 text-text-muted" aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索标题或正文"
+                aria-label="搜索稿件"
+                className="min-w-0 flex-1 bg-transparent px-2 text-sm text-white focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="清空搜索"
+                  className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <X size={14} />
+                </button>
               )}
             </div>
 
@@ -525,6 +557,18 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   <Upload size={15} />导入稿件库
                 </button>
               )}
+            </div>
+          ) : normalizedQuery ? (
+            <div className="flex flex-col items-center justify-center py-24 text-center">
+              <Search size={40} className="mb-4 text-white/10" />
+              <p className="text-sm text-text-muted">未找到与「{query.trim()}」匹配的稿件</p>
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="mt-3 min-h-11 rounded-full px-4 py-1.5 text-xs text-secondary transition-colors hover:bg-white/10 hover:text-white"
+              >
+                清空搜索
+              </button>
             </div>
           ) : (
             /* folder-empty — 该过滤条件下没有稿件（派生模型下很快被守卫弹回「全部」，兜底展示） */
@@ -582,7 +626,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
             </div>
             <footer className="shrink-0 flex gap-3 px-8 pb-8 pt-2">
               <button onClick={() => setConfirmClear(false)} className="flex-1 rounded-xl bg-white/5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 active:scale-[0.96]">取消</button>
-              <button onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition-[opacity,translate,scale,background-color] active:scale-[0.96]">确认清空</button>
+              <button onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="flex-1 rounded-xl bg-danger py-3 text-sm font-semibold text-white transition-[opacity,translate,scale,background-color] hover:bg-red-700 active:scale-[0.96]">确认清空</button>
             </footer>
           </div>
         </Dialog>
@@ -596,7 +640,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               <h3 className="text-page-title text-white">确认删除所选 {selected.size} 篇？</h3>
             </header>
             <div className="overflow-y-auto px-8 py-3">
-              <p className="text-sm text-secondary">删除后 2 秒内可通过「撤销删除」整批恢复。</p>
+              <p className="text-sm text-secondary">删除后 5 秒内可通过「撤销删除」整批恢复。</p>
             </div>
             <footer className="shrink-0 flex gap-3 px-8 pb-8 pt-2">
               <button onClick={() => setConfirmBatchDelete(false)} className="flex-1 rounded-xl bg-white/5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 active:scale-[0.96]">取消</button>
@@ -606,7 +650,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   setConfirmBatchDelete(false);
                   exitSelectMode();
                 }}
-                className="flex-1 rounded-xl bg-red-500 py-3 text-sm font-semibold text-white transition-[opacity,translate,scale,background-color] active:scale-[0.96]"
+                className="flex-1 rounded-xl bg-danger py-3 text-sm font-semibold text-white transition-[opacity,translate,scale,background-color] hover:bg-red-700 active:scale-[0.96]"
               >
                 确认删除
               </button>
@@ -676,7 +720,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                 }}
                 placeholder="文件夹名称"
                 aria-label="文件夹名称"
-                className="w-full rounded-lg border border-white/5 bg-white/5 px-3 py-2.5 text-base text-white placeholder-white/30 transition-colors focus:border-accent focus:outline-none"
+                className="w-full rounded-lg border border-border bg-white/5 px-3 py-2.5 text-base text-white transition-colors focus:border-accent focus:outline-none"
               />
             </div>
             <footer className="shrink-0 flex gap-3 px-6 pb-6 pt-1">

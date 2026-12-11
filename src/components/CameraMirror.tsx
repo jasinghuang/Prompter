@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CameraOff, X } from 'lucide-react';
+import { CameraOff, RotateCcw, X } from 'lucide-react';
 import { Dialog } from './Dialog';
 
 interface Props {
@@ -16,6 +16,7 @@ export function CameraMirror({ open, onClose }: Props) {
   const streamRef = useRef<MediaStream | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMsg, setErrorMsg] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +60,7 @@ export function CameraMirror({ open, onClose }: Props) {
       streamRef.current = null;
       if (videoRef.current) videoRef.current.srcObject = null;
     };
-  }, [open]);
+  }, [open, retryTick]);
 
   if (!open) return null;
 
@@ -82,6 +83,14 @@ export function CameraMirror({ open, onClose }: Props) {
               <>
                 <CameraOff size={22} className="text-text-muted" />
                 <span>{errorMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((t) => t + 1)}
+                  className="action-secondary mt-1"
+                >
+                  <RotateCcw size={14} />
+                  重新尝试
+                </button>
               </>
             )}
           </div>

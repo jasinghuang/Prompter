@@ -44,13 +44,32 @@ describe('CameraMirror', () => {
     expect(screen.queryByLabelText('关闭镜子')).toBeNull();
   });
 
-  it('权限被拒 → 显示权限引导文案', async () => {
+  it('失败后点击「重新尝试」会重新请求摄像头', async () => {
+    const fakeStream = { getTracks: () => [{ stop: vi.fn() }] };
+    const getUserMedia = vi.fn()
+      .mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'))
+      .mockResolvedValueOnce(fakeStream);
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
-      value: { getUserMedia: vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')) },
+      value: { getUserMedia },
+    });
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '重新尝试' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
+    await waitFor(() => expect(document.querySelector('video')!.srcObject).toBe(fakeStream));
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('权限被拒 → 显示权限引导文案并支持点击重新尝试', async () => {
+    const getUserMedia = vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia },
     });
     render(<Harness />);
     await waitFor(() => expect(screen.getByText(/摄像头权限被拒绝/)).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '重新尝试' }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
   });
 
   it('取流飞行中关闭 → 刚拿到的流立即释放', async () => {

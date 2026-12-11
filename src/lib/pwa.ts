@@ -17,11 +17,15 @@ export function shouldShowInstallPrompt(state: InstallPromptState): boolean {
   return state.isIOS || state.hasBeforeInstallPrompt;
 }
 
-/** 当前是否 standalone（主屏全屏）模式 */
+/** 当前是否 standalone / fullscreen（主屏全屏）模式 */
 export function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
-  return nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  return (
+    nav.standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches
+  );
 }
 
 /** 是否 iOS Safari（需手动引导，无 beforeinstallprompt） */

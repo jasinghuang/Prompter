@@ -10,7 +10,7 @@ describe('useScripts', () => {
     expect(result.current.scripts).toEqual([]);
     act(() => result.current.addScript());
     expect(result.current.scripts).toHaveLength(1);
-    expect(result.current.scripts[0].title).toBe('未命名稿件');
+    expect(result.current.scripts[0].title).toBe('');
     // 持久化
     const stored = JSON.parse(localStorage.getItem('prompter_scripts')!);
     expect(stored).toHaveLength(1);

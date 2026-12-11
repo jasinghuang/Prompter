@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Camera, ChevronLeft, CircleCheck, Pause, Play, SlidersHorizontal } from 'lucide-react';
+import {
+  Camera,
+  ChevronLeft,
+  CircleCheck,
+  FileText,
+  HelpCircle,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { Script, TeleprompterSettings } from '../types';
 import { countReadableChars } from '../lib/tokens';
 import { SPEED_MIN, SPEED_MAX } from '../lib/speed';
@@ -14,6 +24,7 @@ import { Controls } from './Controls';
 import { SettingsPanel } from './SettingsPanel';
 import { Capsule, CapsuleButton, CapsuleDivider } from './CapsuleButton';
 import { CameraMirror } from './CameraMirror';
+import { Dialog } from './Dialog';
 
 interface Props {
   script: Script;
@@ -59,18 +70,21 @@ export function Teleprompter({
   onToggleFilmed,
 }: Props) {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMirror, setShowMirror] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => !hasOnboarded());
   const [wakeLockFailed, showWakeLockFailed] = useTransientFlag(3000);
   const [pauseReason, setPauseReason] = useState<string | null>(null);
-  // 读完停在末尾时的引导提示（对齐 iOS returnHint）：点击顶栏时间回顶后消失
   const [showReturnHint, setShowReturnHint] = useState(false);
-  // 横屏判定（orientation media，对齐 iOS geo 宽>高）：横屏时镜子入口移至右下大圆钮，
-  // 顶栏左胶囊瘦身为「返回｜时间」；竖屏维持左上格（DOM 单入口，测试与 a11y 不重复）
   const [isLandscape, setIsLandscape] = useState(
     () => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: landscape)').matches
   );
+
+  const isEmptyScript = script.content.trim().length === 0;
+  const guideRatio = settings.guidePosition === 'center' ? 0.5 : 0.32;
+  const guideRatioRef = useRef(guideRatio);
+  guideRatioRef.current = guideRatio;
 
   useEffect(() => {
     const mq = window.matchMedia?.('(orientation: landscape)');
@@ -79,7 +93,9 @@ export function Teleprompter({
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
+
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pinchToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showPauseToast = useCallback((msg: string) => {
     setPauseReason(msg);
@@ -94,13 +110,26 @@ export function Teleprompter({
     };
   }, []);
 
+  // 开拍前 3-2-1 倒计时
+  useEffect(() => {
+    if (countdown === null) return;
+    const t = setTimeout(() => {
+      if (countdown <= 1) {
+        setCountdown(null);
+        setIsPlaying(true);
+      } else {
+        setCountdown(countdown - 1);
+      }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [countdown]);
+
   const [widthTick, setWidthTick] = useState(0);
   const activeIndexRef = useRef(index);
   const [maxOffset, setMaxOffset] = useState(0);
   const maxOffsetRef = useRef(0);
   const [atBottom, setAtBottom] = useState(false);
 
-  // 离开底部即开始新的浏览回合，读完提示不再成立（对齐 iOS onAtBottom 行为）
   useEffect(() => {
     if (!atBottom) setShowReturnHint(false);
   }, [atBottom]);
@@ -116,7 +145,6 @@ export function Teleprompter({
   const fontSizeRef = useRef(settings.fontSize);
   const suppressTapUntilRef = useRef(0);
   const [pinchFontSize, setPinchFontSize] = useState<number | null>(null);
-  const pinchToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     fontSizeRef.current = settings.fontSize;
@@ -130,14 +158,14 @@ export function Teleprompter({
   const computeActive = useCallback((scrollTop: number) => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const mid = scrollTop + viewportHeightRef.current / 2;
+    const focusY = scrollTop + viewportHeightRef.current * guideRatioRef.current;
     // Line geometry changes only with layout, so playback needs no per-character DOM reads or React updates.
     const lines = linesRef.current;
     let low = 0;
     let high = lines.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
-      if (lines[middle].center < mid) low = middle + 1;
+      if (lines[middle].center < focusY) low = middle + 1;
       else high = middle;
     }
     const line = lines[Math.min(low, lines.length - 1)];
@@ -163,7 +191,7 @@ export function Teleprompter({
       setAtBottom(max > 0 && vp.scrollTop >= max - 8);
       const target = spansRef.current.find((s) => Number(s.dataset.idx) === activeIndexRef.current);
       if (target) {
-        vp.scrollTop = target.offsetTop - vp.clientHeight / 2 + target.offsetHeight / 2;
+        vp.scrollTop = Math.max(0, target.offsetTop - vp.clientHeight * guideRatioRef.current + target.offsetHeight / 2);
         scrollRef.current = vp.scrollTop;
       }
     };
@@ -175,7 +203,7 @@ export function Teleprompter({
       return () => ro.disconnect();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script.content, settings.fontSize, settings.letterSpacing, settings.lineHeight, settings.horizontalPadding, widthTick]);
+  }, [script.content, settings.fontSize, settings.letterSpacing, settings.lineHeight, settings.horizontalPadding, settings.guidePosition, widthTick]);
 
   const pxPerSec =
     charCount > 0 && maxOffset > 0
@@ -189,13 +217,12 @@ export function Teleprompter({
     const vp = viewportRef.current;
     if (!vp) return;
     if (i === 0) {
-      // 开头即顶部，不依赖 span 定位（内容可能以换行开头，无 data-idx=0 的 span）
       vp.scrollTop = 0;
       scrollRef.current = 0;
     } else {
       const target = spansRef.current.find((s) => Number(s.dataset.idx) === i);
       if (target) {
-        vp.scrollTop = target.offsetTop - vp.clientHeight / 2 + target.offsetHeight / 2;
+        vp.scrollTop = Math.max(0, target.offsetTop - vp.clientHeight * guideRatioRef.current + target.offsetHeight / 2);
         scrollRef.current = vp.scrollTop;
       }
     }
@@ -209,7 +236,6 @@ export function Teleprompter({
     getMaxOffset,
     onTick: computeActive,
     onReachEnd: () => {
-      // 读完即停（不标记/不返回），提示条引导点击时间回顶（对齐 iOS）
       setIsPlaying(false);
       setShowReturnHint(true);
     },
@@ -230,15 +256,36 @@ export function Teleprompter({
     const vp = viewportRef.current;
     if (!vp) return;
     const onScroll = () => {
-      // Preserve fractional animation progress when the browser rounds scrollTop.
       if (Math.abs(scrollRef.current - vp.scrollTop) > 1) scrollRef.current = vp.scrollTop;
       computeActive(vp.scrollTop);
       const max = maxOffsetRef.current;
-      setAtBottom(max > 0 && vp.scrollTop >= max - 8); // 8px 容差兼容 iOS 橡皮筋回弹
+      setAtBottom(max > 0 && vp.scrollTop >= max - 8);
     };
     vp.addEventListener('scroll', onScroll, { passive: true });
     return () => vp.removeEventListener('scroll', onScroll);
   }, [computeActive]);
+
+  const startPlayback = useCallback(() => {
+    if (isEmptyScript) return;
+    setShowReturnHint(false);
+    if (settings.countdownSeconds > 0) {
+      setCountdown(settings.countdownSeconds);
+    } else {
+      setIsPlaying(true);
+    }
+  }, [isEmptyScript, settings.countdownSeconds]);
+
+  const togglePlayback = useCallback(() => {
+    if (countdown !== null) {
+      setCountdown(null);
+      return;
+    }
+    if (isPlaying) {
+      setIsPlaying(false);
+    } else {
+      startPlayback();
+    }
+  }, [countdown, isPlaying, startPlayback]);
 
   // 调速（键盘 ↑↓）：夹紧范围 + toast 反馈
   const changeSpeed = useCallback((delta: number) => {
@@ -253,15 +300,9 @@ export function Teleprompter({
   }, []);
 
   useEffect(() => {
-    if (!showOnboarding) return;
-    const t = setTimeout(dismissOnboarding, 5000);
-    return () => clearTimeout(t);
-  }, [showOnboarding, dismissOnboarding]);
-
-  useEffect(() => {
     let cancelled = false;
     request()
-      .then(() => { if (cancelled) release(); }) // 卸载发生在 request 飞行中 → 释放刚拿到的 sentinel，避免泄漏
+      .then(() => { if (cancelled) release(); })
       .catch(() => showWakeLockFailed());
     return () => {
       cancelled = true;
@@ -277,41 +318,60 @@ export function Teleprompter({
     }
   }, [isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || target?.closest('input, textarea, button, select, dialog, [contenteditable="true"]')) return;
-      if (e.code === 'Space') {
-        if (showSettings) return;
-        if (e.repeat) return;
-        e.preventDefault();
-        setIsPlaying((p) => !p);
-        return;
-      }
-      if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-        e.preventDefault();
-        const step = e.shiftKey ? 5 : 20;
-        changeSpeed(e.code === 'ArrowUp' ? step : -step);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onChangeSettings, settings.scrollSpeed, showSettings]);
-
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
+    setCountdown(null);
     onIndexChange(activeIndexRef.current);
     onBack();
-  };
-  // 点击顶栏时间=回到顶部（对齐 iOS returnToTop）：暂停、计时归零（新一条开拍）、清提示，回正文开头
-  const handleBackToTop = () => {
+  }, [onIndexChange, onBack]);
+
+  const handleBackToTop = useCallback(() => {
+    setCountdown(null);
     setIsPlaying(false);
     resetTimer();
     setPauseReason(null);
     if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
     setShowReturnHint(false);
     scrollToIndex(0);
-  };
+  }, [resetTimer, scrollToIndex]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target;
+      const isInteractive =
+        target instanceof Element &&
+        !!target.closest('input, textarea, button, select, dialog, [contenteditable="true"]');
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isInteractive) return;
+      if (showSettings || showMirror || showOnboarding) return;
+      if (e.code === 'Space') {
+        if (e.repeat) return;
+        e.preventDefault();
+        togglePlayback();
+        return;
+      }
+      if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+        e.preventDefault();
+        const step = e.shiftKey ? 5 : 20;
+        changeSpeed(e.code === 'ArrowUp' ? step : -step);
+        return;
+      }
+      if (e.code === 'KeyR' && !e.repeat) {
+        e.preventDefault();
+        handleBackToTop();
+        showPauseToast('已回到开头');
+        return;
+      }
+      if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        if (countdown !== null) {
+          setCountdown(null);
+        } else {
+          handleBack();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showSettings, showMirror, showOnboarding, togglePlayback, changeSpeed, handleBackToTop, showPauseToast, countdown, handleBack]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     touchStartRef.current = { y: e.clientY };
@@ -323,11 +383,10 @@ export function Teleprompter({
     if (!start) return;
     if (Date.now() < suppressTapUntilRef.current) return;
     if (Math.abs(e.clientY - start.y) > 8) return;
-    setIsPlaying((p) => !p);
-  }, []);
+    togglePlayback();
+  }, [togglePlayback]);
 
-  // 双指捏合调字号：原生 touch 事件（React 合成 touchmove 是 passive 无法 preventDefault）。
-  // iOS Safari 对 Pointer 多指与 touch-action 的支持不可靠，touch 事件实时反映手指列表。
+  // 双指捏合调字号
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -342,16 +401,16 @@ export function Teleprompter({
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
         pinchRef.current = { startDist: distOf(e.touches), startFontSize: fontSizeRef.current };
-        suppressTapUntilRef.current = Date.now() + 500; // 捏合后短暂抑制轻点切换播放
+        suppressTapUntilRef.current = Date.now() + 500;
       }
     };
 
     const onTouchMove = (e: TouchEvent) => {
       const pinch = pinchRef.current;
       if (e.touches.length < 2 || !pinch) return;
-      e.preventDefault(); // 阻止双指期间的页面滚动/缩放
+      e.preventDefault();
       const dist = distOf(e.touches);
-      if (Math.abs(dist - pinch.startDist) < 12) return; // 死区：轻点误判防护
+      if (Math.abs(dist - pinch.startDist) < 12) return;
       const next = computePinchFontSize(dist, pinch.startDist, pinch.startFontSize);
       setPinchFontSize(next);
       onChangeSettings({ fontSize: next });
@@ -379,37 +438,71 @@ export function Teleprompter({
   }, [onChangeSettings]);
 
   const pad = `${settings.horizontalPadding}%`;
+  const hideChrome = isPlaying || countdown !== null;
+
+  // 顶部单槽位状态提示（按优先级收敛，避免灵动岛机型遮挡与多条叠压）
+  const activeToast = useMemo(() => {
+    if (pinchFontSize !== null) {
+      return { tone: 'accent' as const, text: `字号 ${pinchFontSize}px`, action: null };
+    }
+    if (pauseReason) {
+      return { tone: 'accent' as const, text: pauseReason, action: null };
+    }
+    if (showReturnHint) {
+      return { tone: 'muted' as const, text: '已读完，点击回到开头重新开始', action: 'reset' as const };
+    }
+    if (wakeLockFailed) {
+      return { tone: 'accent' as const, text: '当前设备无法自动保持常亮，请在系统设置中调长自动锁屏', action: null };
+    }
+    return null;
+  }, [pinchFontSize, pauseReason, showReturnHint, wakeLockFailed]);
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-canvas">
-      {/* ── Onboarding Overlay ── */}
+      {/* ── Onboarding / Help Dialog（可随时从右上角 ? 重看） ── */}
       {showOnboarding && (
-        <div
-          className="absolute inset-0 z-[80] flex items-center justify-center bg-canvas/80"
-          onClick={dismissOnboarding}
-        >
-          <div className="flex flex-col items-center gap-4 text-center">
-            <span className="text-page-title text-text-primary">提词器</span>
-            <div className="space-y-2.5 text-sm text-secondary">
-              <p>
-                轻点屏幕{' '}
-                <span className="font-medium text-text-primary">开始 / 暂停</span>
-              </p>
-              <p>
-                拖动文本{' '}
-                <span className="font-medium text-text-primary">回看上文</span>
-              </p>
-              <p>
-                空格键{' '}
-                <span className="font-medium text-text-primary">快捷控制</span>
+        <Dialog label="提词操作说明" onClose={dismissOnboarding}>
+          <div className="surface-raised glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-border">
+            <header className="shrink-0 px-7 pt-7">
+              <h2 className="text-page-title text-white">提词操作说明</h2>
+            </header>
+            <div className="space-y-4 overflow-y-auto px-7 py-5 text-sm">
+              <div className="space-y-2.5 text-secondary">
+                <div className="flex items-center justify-between gap-4">
+                  <span>开始 / 暂停滚动</span>
+                  <span className="font-medium text-text-primary">轻点屏幕 · 空格</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span>手动回看上文</span>
+                  <span className="font-medium text-text-primary">上下拖动正文</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span>实时调节字号</span>
+                  <span className="font-medium text-text-primary">双指捏合 / 滑块</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span>实时微调语速</span>
+                  <span className="font-medium text-text-primary">↑ / ↓（Shift 精调）</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span>回到开头 / 返回</span>
+                  <span className="font-medium text-text-primary">R 键 / Esc 键</span>
+                </div>
+              </div>
+              <p className="border-t border-white/5 pt-3 text-xs leading-relaxed text-text-muted">
+                金色视线引导条默认偏上贴近镜头，可在设置中一键切换「横屏支架 / 分光镜 / 近距手持」预设。
               </p>
             </div>
-            <span className="mt-2 text-xs text-text-muted">点击任意位置开始</span>
+            <footer className="shrink-0 px-7 pb-7 pt-1">
+              <button type="button" onClick={dismissOnboarding} className="action-primary w-full">
+                开始使用
+              </button>
+            </footer>
           </div>
-        </div>
+        </Dialog>
       )}
 
-      {/* ── Top Bar — 双胶囊（左：导航/状态，右：操作），构造见 CapsuleButton ── */}
+      {/* ── Top Bar — 左：导航/计时/回顶/标拍；右：帮助/设置 ── */}
       <div
         className="absolute inset-x-0 top-[var(--safe-top-bar)] z-50 flex items-center gap-2.5 px-4"
         style={{
@@ -417,22 +510,16 @@ export function Teleprompter({
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',
         }}
       >
-        {/* 左胶囊：返回 + 录制状态/计时（暂停时双竖线，播放中红点）+ 标记已拍摄 + 前置镜子 */}
         <Capsule>
           <CapsuleButton label="返回" onClick={handleBack}>
             <ChevronLeft size={18} />
           </CapsuleButton>
           <CapsuleDivider />
-          {/* 点击时间=回到顶部：暂停+计时归零+回正文开头（对齐 iOS）；图标 play 金/pause 灰 */}
-          <button
-            type="button"
-            onClick={handleBackToTop}
-            aria-label="回到顶部"
-            title="回到正文开头（暂停并归零计时）"
-            className="flex h-11 items-center gap-1.5 rounded-full px-2 transition-colors hover:bg-white/10 active:scale-[0.96]"
+          {/* 纯状态 + 计时显示，不与「回到顶部」混用能指 */}
+          <div
+            aria-label={isPlaying ? '正在提词' : '已暂停'}
+            className="flex h-11 items-center gap-1.5 px-2"
           >
-            {/* 播放/暂停状态位：两态同占 12px 盒、icon 居中同尺寸（对齐 iOS play.fill/pause.fill），
-                切换时占位与视觉中心完全一致，时间数字不横移 */}
             <span className="flex h-3 w-3 shrink-0 items-center justify-center">
               {isPlaying ? (
                 <Play size={10} className="fill-current text-accent" />
@@ -440,11 +527,14 @@ export function Teleprompter({
                 <Pause size={10} className="text-text-muted" />
               )}
             </span>
-            <span className="font-mono text-[13px] tracking-wide tabular-nums text-white/60">
+            <span className="font-mono text-[13px] tracking-wide tabular-nums text-white/75">
               {formatTime(elapsedSeconds)}
             </span>
-          </button>
-          {/* 标记已拍摄紧邻计时：拍完一条顺手一点，播放中也可直接标记 */}
+          </div>
+          <CapsuleDivider />
+          <CapsuleButton label="回到顶部" onClick={handleBackToTop}>
+            <RotateCcw size={16} strokeWidth={2} />
+          </CapsuleButton>
           <CapsuleDivider />
           <CapsuleButton
             label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
@@ -468,13 +558,22 @@ export function Teleprompter({
 
         <div className="min-w-0 flex-1" />
 
-        {/* 右侧：设置 —— 播放中自动隐藏（防误触/不抢正文视线） */}
+        {/* 右侧操作：播放与倒计时中自动隐藏（防误触/不抢正文视线） */}
         <div
-          inert={isPlaying}
-          className={`transition-[opacity,translate,scale,background-color] duration-300 ${
-            isPlaying ? 'pointer-events-none -translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
+          inert={hideChrome}
+          className={`flex items-center gap-2 transition-[opacity,translate,scale,background-color] duration-300 ${
+            hideChrome ? 'pointer-events-none -translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
           }`}
         >
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            aria-label="操作说明"
+            title="操作说明与快捷键"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-white/65 transition-colors hover:bg-white/10 hover:text-white active:scale-[0.96]"
+          >
+            <HelpCircle size={18} strokeWidth={2} />
+          </button>
           <button
             type="button"
             onClick={() => setShowSettings(true)}
@@ -488,107 +587,155 @@ export function Teleprompter({
       </div>
 
       {!showSettings && notice && (
-        <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(4.25rem+var(--safe-top-bar))] z-[60] mx-auto max-w-3xl max-h-[50dvh] overflow-y-auto">{notice}</div>
+        <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(4.25rem+var(--safe-top-bar))] z-[60] mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto">{notice}</div>
       )}
 
-      {/* Hide reading guides while settings cover the viewport. */}
-      {!showSettings && (
+      {/* ── 上下暗角渐隐：柔和收束文字边缘，防止顶栏/暂停底栏硬切文字 ── */}
+      <div aria-hidden="true" className="prompter-vignette-top pointer-events-none absolute inset-x-0 top-0 z-10 h-20" />
+      <div aria-hidden="true" className="prompter-vignette-bottom pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28" />
+
+      {/* ── Reading Guides（设置打开时保持可见，便于边调边看视线对齐） ── */}
+      {!isEmptyScript && (
         <div data-reading-guides aria-hidden="true">
           <div
-            className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-            style={{ left: 'calc(0.75rem + env(safe-area-inset-left))' }}
+            className="pointer-events-none absolute z-20 -translate-y-1/2 transition-[top] duration-200 ease-out"
+            style={{
+              top: `${guideRatio * 100}%`,
+              left: 'calc(0.75rem + env(safe-area-inset-left))',
+            }}
           >
-            <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
+            <div className="reading-guide-bar h-24 w-1 rounded-full" />
           </div>
           <div
-            className="pointer-events-none absolute top-1/2 z-10 -translate-y-1/2"
-            style={{ right: 'calc(0.75rem + env(safe-area-inset-right))' }}
+            className="pointer-events-none absolute z-20 -translate-y-1/2 transition-[top] duration-200 ease-out"
+            style={{
+              top: `${guideRatio * 100}%`,
+              right: 'calc(0.75rem + env(safe-area-inset-right))',
+            }}
           >
-            <div className="h-28 w-1 rounded-full" style={{ background: '#D4A432', boxShadow: '0 0 12px 1px rgba(212,164,50,0.55)' }} />
+            <div className="reading-guide-bar h-24 w-1 rounded-full" />
           </div>
         </div>
       )}
 
-      {/* ── Reading Viewport ── */}
-      <div
-        ref={viewportRef}
-        onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
-        onPointerMove={(event) => {
-          if (touchStartRef.current && Math.abs(event.clientY - touchStartRef.current.y) > 8) {
-            setIsPlaying(false);
-            touchStartRef.current = null;
-          }
-        }}
-        onPointerCancel={() => { touchStartRef.current = null; }}
-        className={`teleprompter-touch absolute inset-0 z-0 overflow-y-auto ${settings.mirror ? 'mirror-mode' : ''}`}
-        style={{
-          fontSize: `${settings.fontSize}px`,
-          lineHeight: settings.lineHeight,
-          letterSpacing: `${settings.letterSpacing}em`,
-          textAlign: settings.textAlign,
-          paddingLeft: pad,
-          paddingRight: pad,
-        }}
-      >
-        <div ref={contentRef} className="mx-auto max-w-[56rem] pb-[18vh] pt-[16vh]">
-          <ScriptText content={script.content} />
+      {/* ── Reading Viewport / Empty Script State ── */}
+      {isEmptyScript ? (
+        <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+          <FileText size={36} className="mb-3 text-white/20" />
+          <p className="text-section-title text-white">这篇稿件还没有内容</p>
+          <p className="mt-1.5 text-sm text-secondary">请返回稿件列表编辑后再开始提词</p>
+          <button type="button" onClick={handleBack} className="action-primary mt-5">
+            返回稿件列表
+          </button>
         </div>
-      </div>
+      ) : (
+        <div
+          ref={viewportRef}
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerUp}
+          onPointerMove={(event) => {
+            if (touchStartRef.current && Math.abs(event.clientY - touchStartRef.current.y) > 8) {
+              setIsPlaying(false);
+              setCountdown(null);
+              touchStartRef.current = null;
+            }
+          }}
+          onPointerCancel={() => { touchStartRef.current = null; }}
+          className={`teleprompter-touch absolute inset-0 z-0 overflow-y-auto ${settings.mirror ? 'mirror-mode' : ''}`}
+          style={{
+            fontSize: `${settings.fontSize}px`,
+            lineHeight: settings.lineHeight,
+            letterSpacing: `${settings.letterSpacing}em`,
+            textAlign: settings.textAlign,
+            paddingLeft: pad,
+            paddingRight: pad,
+          }}
+        >
+          <div
+            ref={contentRef}
+            className="mx-auto max-w-[56rem]"
+            style={{
+              paddingTop: settings.guidePosition === 'center' ? '44vh' : '28vh',
+              paddingBottom: settings.guidePosition === 'center' ? '48vh' : '66vh',
+            }}
+          >
+            <ScriptText content={script.content} />
+          </div>
+        </div>
+      )}
 
-      {/* ── Bottom Controls ── */}
+      {/* ── 3-2-1 Countdown Overlay ── */}
+      {countdown !== null && (
+        <div
+          role="status"
+          aria-live="assertive"
+          onClick={() => setCountdown(null)}
+          className="absolute inset-0 z-[55] flex flex-col items-center justify-center bg-canvas/55"
+        >
+          <span
+            key={countdown}
+            className="countdown-pop font-mono text-7xl font-bold tabular-nums text-accent"
+          >
+            {countdown}
+          </span>
+          <span className="mt-3 text-xs text-secondary">轻点任意处取消</span>
+        </div>
+      )}
+
+      {/* ── Bottom Controls（设置打开或播放/倒计时中自动隐藏，避免重叠） ── */}
       <Controls
-        visible={!isPlaying}
+        visible={!hideChrome && !showSettings}
         fontSize={settings.fontSize}
         speed={settings.scrollSpeed}
         onFontSizeChange={(v) => onChangeSettings({ fontSize: v })}
         onSpeedChange={(v) => onChangeSettings({ scrollSpeed: v })}
+        onStartPlay={startPlayback}
+        playDisabled={isEmptyScript}
+        countdownSeconds={settings.countdownSeconds}
+        onToggleCountdown={() =>
+          onChangeSettings({ countdownSeconds: settings.countdownSeconds > 0 ? 0 : 3 })
+        }
       />
 
-      {/* ── 横屏右下大圆钮镜子入口（对齐 iOS）：竖屏仍走顶栏格；暂停时上浮避开控制卡 ── */}
+      {/* ── 横屏右下镜子入口：播放与倒计时中同步淡出减少余光干扰 ── */}
       {isLandscape && (
         <button
           type="button"
           aria-label="前置镜子"
           title="前置镜子"
+          disabled={hideChrome || showSettings}
           onClick={() => setShowMirror(true)}
-          className="absolute z-50 flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-surface text-white/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[bottom] duration-300 ease-out hover:bg-raised hover:text-white active:scale-[0.96]"
+          className={`absolute z-50 flex h-14 w-14 items-center justify-center rounded-full border border-white/10 bg-surface text-white/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] transition-[opacity,transform,bottom] duration-300 ease-out hover:bg-raised hover:text-white active:scale-[0.96] ${
+            hideChrome || showSettings ? 'pointer-events-none scale-90 opacity-0' : 'scale-100 opacity-100'
+          }`}
           style={{
             right: 'calc(1.25rem + env(safe-area-inset-right))',
-            bottom: isPlaying
-              ? 'calc(1.25rem + env(safe-area-inset-bottom))'
-              : /* 控制卡(68px)+底距(16px)+间隙(12px) */ 'calc(6rem + env(safe-area-inset-bottom))',
+            bottom: 'calc(6rem + env(safe-area-inset-bottom))',
           }}
         >
           <Camera size={24} strokeWidth={2} />
         </button>
       )}
 
-      {/* ── 读完提示（停在末尾模式）：引导点击顶栏时间回顶（对齐 iOS returnHint） ── */}
-      {showReturnHint && (
-        <div className="pointer-events-none absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-white/55">
-          已读完，点击时间回到顶部
-        </div>
-      )}
-
-      {/* ── Wake Lock Failed Toast ── */}
-      {wakeLockFailed && (
-        <div className="absolute inset-x-0 bottom-36 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
-          当前设备无法自动保持常亮，请在系统设置中调长自动锁屏
-        </div>
-      )}
-
-      {/* ── Pause Reason Toast ── */}
-      {pauseReason && (
-        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
-          {pauseReason}
-        </div>
-      )}
-
-      {/* ── Pinch Font Size Feedback ── */}
-      {pinchFontSize !== null && (
-        <div className="absolute inset-x-0 top-20 z-40 mx-auto w-fit rounded-full border border-white/10 glass-surface px-4 py-2.5 text-center text-xs text-accent">
-          字号 {pinchFontSize}px
+      {/* ── 单槽位顶部状态提示（避让灵动岛安全区 + aria-live） ── */}
+      {activeToast && !showSettings && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`toast-in absolute inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-40 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-white/10 surface-raised glass-surface px-4 py-2 text-center text-xs ${
+            activeToast.action ? '' : 'pointer-events-none'
+          } ${activeToast.tone === 'accent' ? 'text-accent' : 'text-secondary'}`}
+        >
+          <span>{activeToast.text}</span>
+          {activeToast.action === 'reset' && (
+            <button
+              type="button"
+              onClick={handleBackToTop}
+              className="rounded-full bg-accent-muted px-2.5 py-1 font-semibold text-accent transition-colors hover:bg-accent/25 active:scale-[0.96]"
+            >
+              回到开头
+            </button>
+          )}
         </div>
       )}
 

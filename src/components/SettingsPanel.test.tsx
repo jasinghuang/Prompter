@@ -80,4 +80,28 @@ describe('SettingsPanel', () => {
     expect(screen.queryByText('提词设置')).toBeNull();
     expect(screen.getByText('设置')).toBeInTheDocument();
   });
+
+  it('点击拍摄预设「分光镜」一次性切换字号、居中视线与镜像', () => {
+    const onChange = vi.fn();
+    render(<SettingsPanel {...baseProps} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '分光镜' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      fontSize: 72,
+      guidePosition: 'center',
+      mirror: true,
+    }));
+  });
+
+  it('点击字间距档位与恢复默认正确回调', () => {
+    const onChange = vi.fn();
+    render(<SettingsPanel {...baseProps} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '宽松' }));
+    expect(onChange).toHaveBeenCalledWith({ letterSpacing: 0.12 });
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认设置' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      fontSize: DEFAULT_SETTINGS.fontSize,
+      guidePosition: DEFAULT_SETTINGS.guidePosition,
+      mirror: false,
+    }));
+  });
 });
