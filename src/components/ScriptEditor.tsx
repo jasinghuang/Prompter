@@ -114,7 +114,7 @@ export function ScriptEditor({
       : '正文中用空行分段后可拆分为多篇';
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas">
+    <div className="view-enter flex min-h-screen flex-col bg-canvas">
       <main
         className="mx-auto flex w-full max-w-[45rem] flex-1 flex-col pt-[var(--safe-top-bar)] pb-[calc(1rem+env(safe-area-inset-bottom))]"
         style={{
@@ -122,8 +122,8 @@ export function ScriptEditor({
           paddingRight: 'calc(1rem + env(safe-area-inset-right))',
         }}
       >
-        {/* Title Row: Back + Title Input —— 返回胶囊与播放页同位（顶 12px/左 16px+safe-area） */}
-        <div className="flex items-center gap-1">
+        {/* Title Row: Back + Title Input */}
+        <div className="flex items-center gap-2.5">
           <div className="shrink-0">
             <Capsule>
               <CapsuleButton label="返回" onClick={handleBack}>
@@ -136,20 +136,23 @@ export function ScriptEditor({
             onChange={(e) => onTitleChange(e.target.value)}
             placeholder="稿件标题"
             aria-label="稿件标题"
-            className="min-w-0 flex-1 border-b border-white/10 bg-transparent py-3 text-page-title text-white transition-colors focus:border-accent focus:outline-none"
+            className="min-w-0 flex-1 border-b border-white/[0.1] bg-transparent py-3 text-page-title tracking-[-0.015em] text-white transition-colors duration-200 focus:border-accent focus:outline-none focus-visible:outline-none"
           />
         </div>
 
         {/* 实时字数、口播预估时长与自动保存状态 */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/5 py-2 text-meta">
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 text-meta">
           <div className="flex items-center gap-1.5 text-secondary">
             <span className="tabular-nums">{charCount}字</span>
             <span aria-hidden="true" className="text-text-muted">·</span>
             <span className="font-mono tabular-nums text-accent">约{estimatedDuration}</span>
           </div>
-          <span role="status" aria-live="polite" className="flex items-center gap-1 text-text-muted">
+          <span role="status" aria-live="polite" className="flex items-center gap-1.5 text-text-muted">
             {saveState === 'saving' ? (
-              '保存中…'
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-accent playing-pulse" aria-hidden="true" />
+                保存中…
+              </>
             ) : (
               <>
                 <Check size={12} className="text-green-400" />
@@ -162,44 +165,50 @@ export function ScriptEditor({
         {notice && <div className="py-3">{notice}</div>}
 
         {/* Toolbar: Folder 分组 */}
-        <div className="flex items-center gap-2 border-b border-white/5 py-2.5">
-          <Folder size={16} className="shrink-0 text-text-muted" />
+        <div className="flex items-center gap-2.5 border-b border-white/[0.06] py-2.5">
+          <Folder size={15} className="shrink-0 text-text-muted" />
           <span className="shrink-0 text-sm font-semibold text-white">分组</span>
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <FilterChip active={!folder} onClick={() => onFolderChange(null)}>未分组</FilterChip>
-            {folders.map((f) => (
-              <FilterChip key={f} active={folder === f} onClick={() => onFolderChange(f)}>{f}</FilterChip>
-            ))}
-            {newFolderOpen ? (
-              <input
-                autoFocus
-                value={newFolderName}
-                onChange={(e) => setNewFolderName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (e.key === 'Enter') commitNewFolder();
-                  if (e.key === 'Escape') setNewFolderOpen(false);
-                }}
-                onBlur={commitNewFolder}
-                placeholder="新分组名"
-                aria-label="新分组名"
-                className="h-11 w-36 shrink-0 rounded-full border border-accent/40 bg-white/5 px-3 text-base text-white transition-colors focus:border-accent"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => { setNewFolderName(''); setNewFolderOpen(true); }}
-                aria-label="新建分组"
-                className="surface-chip chip-glass flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-control text-secondary transition-colors hover:text-white"
-              >
-                <Plus size={11} />新建
-              </button>
-            )}
+          <div className="relative min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 pr-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <FilterChip active={!folder} onClick={() => onFolderChange(null)}>未分组</FilterChip>
+              {folders.map((f) => (
+                <FilterChip key={f} active={folder === f} onClick={() => onFolderChange(f)}>{f}</FilterChip>
+              ))}
+              {newFolderOpen ? (
+                <input
+                  autoFocus
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === 'Enter') commitNewFolder();
+                    if (e.key === 'Escape') setNewFolderOpen(false);
+                  }}
+                  onBlur={commitNewFolder}
+                  placeholder="新分组名"
+                  aria-label="新分组名"
+                  className="h-11 w-36 shrink-0 rounded-full border border-accent/60 bg-surface px-3.5 text-base text-white shadow-[0_0_0_2px_rgba(212,164,50,0.18)] transition-colors focus:border-accent focus:outline-none focus-visible:outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => { setNewFolderName(''); setNewFolderOpen(true); }}
+                  aria-label="新建分组"
+                  className="surface-chip chip-glass flex h-11 shrink-0 items-center gap-1 rounded-full border border-dashed border-white/[0.14] px-3.5 text-control text-secondary transition-[background-color,border-color,color,transform] duration-150 hover:border-white/25 hover:bg-white/[0.1] hover:text-white active:scale-[0.95]"
+                >
+                  <Plus size={12} />新建
+                </button>
+              )}
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-canvas to-transparent"
+            />
           </div>
         </div>
 
-        {/* 拆分工具栏（次级操作，带篇数预览与二次确认防误删原稿） */}
-        <div className="border-b border-white/5 py-3">
+        {/* 拆分工具栏 */}
+        <div className="border-b border-white/[0.06] py-3">
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedPill
               value={splitMode}
@@ -214,7 +223,7 @@ export function ScriptEditor({
                 onChange={(e) => onSplitKeywordChange(e.target.value)}
                 placeholder="输入拆分关键词"
                 aria-label="拆分关键词"
-                className="order-3 h-11 w-full min-w-0 basis-full rounded-xl border border-border bg-surface px-3 text-base text-white transition-colors focus:border-accent focus:outline-none sm:order-none sm:flex-1 sm:basis-auto"
+                className="order-3 h-11 w-full min-w-0 basis-full rounded-xl border border-white/[0.1] bg-surface px-3.5 text-base text-white transition-colors focus:border-accent focus:outline-none focus-visible:outline-none sm:order-none sm:flex-1 sm:basis-auto"
               />
             )}
             <button
@@ -238,14 +247,14 @@ export function ScriptEditor({
           onChange={(e) => onContentChange(e.target.value)}
           placeholder="在此输入或粘贴提词稿件..."
           aria-label="稿件正文"
-          className="min-h-80 flex-1 resize-none rounded-xl bg-transparent py-4 text-body text-white"
+          className="min-h-80 flex-1 resize-none rounded-xl bg-transparent py-5 text-body leading-relaxed text-white focus:outline-none focus-visible:outline-none"
         />
       </main>
 
-      {/* 拆分确认弹窗：默认推荐保留原稿，避免破坏性覆盖 */}
+      {/* 拆分确认弹窗 */}
       {confirmSplitOpen && (
         <Dialog label="确认智能拆分" onClose={() => setConfirmSplitOpen(false)}>
-          <div className="surface-raised glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/10">
+          <div className="surface-raised glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
             <header className="shrink-0 px-7 pt-7">
               <h3 className="text-page-title text-white">拆分为 {splitCount} 篇稿件？</h3>
             </header>
@@ -259,7 +268,7 @@ export function ScriptEditor({
                   setConfirmSplitOpen(false);
                   onSplit(content, { keepOriginal: true });
                 }}
-                className="action-primary w-full"
+                className="action-primary w-full rounded-xl"
               >
                 拆分并保留原稿
               </button>
@@ -267,7 +276,7 @@ export function ScriptEditor({
                 <button
                   type="button"
                   onClick={() => setConfirmSplitOpen(false)}
-                  className="min-h-11 flex-1 rounded-xl bg-white/5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.1] active:scale-[0.96]"
                 >
                   取消
                 </button>
@@ -277,7 +286,7 @@ export function ScriptEditor({
                     setConfirmSplitOpen(false);
                     onSplit(content, { keepOriginal: false });
                   }}
-                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-3 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/25 active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-2.5 text-sm font-semibold text-red-400 transition-[background-color,transform] duration-150 hover:bg-red-500/25 active:scale-[0.96]"
                 >
                   拆分并替换原稿
                 </button>

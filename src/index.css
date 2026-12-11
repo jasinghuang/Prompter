@@ -2,7 +2,7 @@
 
 /* ================================================================
    Design Tokens — The Darkroom
-   统一设计变量：颜色、圆角、阴影。组件只能引用这些 token。
+   统一设计变量：颜色、圆角、阴影、动效曲线。组件只能引用这些 token。
    ================================================================ */
 
 @theme static {
@@ -20,20 +20,21 @@
   --text-meta: 0.75rem;
   --text-meta--line-height: 1.5;
 
-  /* Neutral */
+  /* Neutral — Deep Obsidian Darkroom Palette */
   --color-canvas: #0A0A0B;
   --color-surface: #131316;
   --color-raised: #1A1A1F;
   --color-border: #26262B;
-  --color-text-primary: #F5F5F5;
+  --color-text-primary: #F5F5F7;
   --color-text-secondary: #A1A1AA;
-  --color-text-muted: #909099;
+  --color-text-muted: #8E8E98;
   --color-secondary: var(--color-text-secondary);
 
-  /* Accent */
+  /* Accent — Cinema Brass Gold */
   --color-accent: #D4A432;
-  --color-accent-muted: rgba(212, 164, 50, 0.15);
-  --color-accent-dim: rgba(212, 164, 50, 0.08);
+  --color-accent-bright: #E2B649;
+  --color-accent-muted: rgba(212, 164, 50, 0.16);
+  --color-accent-dim: rgba(212, 164, 50, 0.09);
 
   /* Semantic */
   --color-danger: #DC2626;
@@ -48,18 +49,23 @@
   /* Touch controls share a 44px minimum; type and color express hierarchy. */
   --control-height: 44px;
 
-
-  /* Shadows */
+  /* Shadows — Grounded darkroom elevation + specular rim */
   --shadow-record: 0 0 6px rgba(239, 68, 68, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  --shadow-floating: 0 10px 28px -6px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-menu: 0 18px 42px -10px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.78), 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 /* ================================================================
-   Base
+   Base & Motion Tokens
    ================================================================ */
 
 :root {
   /* 浏览器网页（含 iOS 26 Safari 顶部系统渐进模糊区）：适当放大顶部安全距离；桌面/横屏 safe-area-inset-top=0 时保持 12px */
   --safe-top-bar: calc(0.75rem + env(safe-area-inset-top) * 1.6);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+  --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
@@ -84,25 +90,42 @@ html {
 body {
   background: var(--color-canvas);
   color: var(--color-text-primary);
-  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   touch-action: manipulation;
   caret-color: var(--color-accent);
 }
 
 ::selection {
-  background: rgba(212, 164, 50, 0.3);
+  background: rgba(212, 164, 50, 0.32);
   color: var(--color-text-primary);
 }
 
-.word { display: inline; }
+/* Darkroom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
 
+.word { display: inline; }
 
 .mirror-mode { transform: scaleX(-1); }
 
 .teleprompter-touch {
   touch-action: pan-y;
+  overflow-anchor: none;
 }
 .teleprompter-touch, .teleprompter-touch * {
   -webkit-user-select: none;
@@ -113,15 +136,15 @@ body {
 button { touch-action: manipulation; cursor: pointer; }
 
 /* ================================================================
-   Surface — 共享视觉基础（暗房 2.0：去玻璃模糊，细线分层）
+   Surface — 共享视觉基础（暗房精密仪：零 backdrop-filter，明度 + 顶边高光发丝线分层）
    全部表面不用 backdrop-filter：深色底上模糊无视觉收益，
    且规避 WebKit/iOS standalone 的残影花屏与 Chromium 重绘伪影。
-   层级靠「表面明度 + 1px 发丝线」表达，不靠阴影。
    ================================================================ */
 
 .surface-raised,
 .glass-surface {
   background: var(--color-raised);
+  box-shadow: var(--shadow-modal);
 }
 
 .surface-card,
@@ -134,30 +157,64 @@ button { touch-action: manipulation; cursor: pointer; }
   background: var(--color-canvas);
 }
 
+.surface-dock {
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}
+
 .surface-button,
 .glass-button {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-/* Chip 底：与 surface-button 同色。用于悬浮在纯色背景上的胶囊（筛选/排序/分组等） */
+/* Chip 底：悬浮在深色底上的胶囊（筛选/排序/分组等） */
 .surface-chip,
-.chip-glass { background: rgba(255, 255, 255, 0.08); }
+.chip-glass {
+  background: rgba(255, 255, 255, 0.065);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
 
-/* 提词阅读区上下暗角渐隐：防止正文与顶栏/暂停控制栏硬切，同时轻度聚焦视线带 */
+/* 提词阅读区上下暗角渐隐：柔和收束文字边缘，避免顶栏/底栏硬切正文 */
 .prompter-vignette-top {
-  background: linear-gradient(to bottom, var(--color-canvas) 0%, rgba(10, 10, 11, 0.72) 48%, transparent 100%);
+  background: linear-gradient(to bottom, var(--color-canvas) 0%, rgba(10, 10, 11, 0.78) 44%, transparent 100%);
 }
 .prompter-vignette-bottom {
-  background: linear-gradient(to top, var(--color-canvas) 0%, rgba(10, 10, 11, 0.78) 52%, transparent 100%);
+  background: linear-gradient(to top, var(--color-canvas) 0%, rgba(10, 10, 11, 0.82) 48%, transparent 100%);
 }
+
+/* 提词居中阅读标线：渐隐流金发丝线 + 内指精密刻痕 */
 .reading-guide-bar {
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(212, 164, 50, 0.75) 18%,
+    var(--color-accent) 50%,
+    rgba(212, 164, 50, 0.75) 82%,
+    transparent 100%
+  );
+}
+.reading-guide-tick {
   background: var(--color-accent);
-  opacity: 0.92;
+  box-shadow: 0 0 8px rgba(212, 164, 50, 0.45);
 }
 
 /* 设置抽屉底部滚动提示暗角 */
 .drawer-scroll-fade {
   background: linear-gradient(to top, var(--color-raised) 0%, rgba(26, 26, 31, 0) 100%);
+}
+
+/* ================================================================
+   Authored Motion Keyframes
+   ================================================================ */
+
+/* 视图切换轻盈入场：保持内容立即可见，无延迟阻塞 */
+@keyframes view-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.view-enter {
+  animation: view-enter 0.24s var(--ease-out-expo);
 }
 
 /* Swipe shake — 越过删除阈值时的纯视觉震动反馈（不用 navigator.vibrate，iOS 兼容） */
@@ -169,56 +226,80 @@ button { touch-action: manipulation; cursor: pointer; }
 .swipe-shake { animation: swipe-shake 0.2s ease-in-out; }
 
 /* 卡片删除退场：左移缩放淡出「浮走」，占位保留到动画结束；
-   真正删除后由 ScriptList 的 FLIP 把后续卡片平滑滑入空位（iOS 删除手感） */
+   真正删除后由 ScriptList 的 FLIP 把后续卡片平滑滑入空位 */
 @keyframes card-exit {
-  to { opacity: 0; transform: translateX(-32px) scale(0.96); }
+  to { opacity: 0; transform: translateX(-28px) scale(0.96); }
 }
 .card-exit {
-  animation: card-exit 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: card-exit 0.22s var(--ease-in-quick) forwards;
   pointer-events: none;
 }
 
-/* 撤销删除提示入场：顶部轻微下浮淡入（只动透明度与 Y，不碰水平居中） */
+/* 顶部状态提示入场（只动透明度与 Y，不碰水平居中） */
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(-10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(-8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.toast-in { animation: toast-in 0.18s ease-out; }
+.toast-in { animation: toast-in 0.22s var(--ease-out-expo); }
 
-/* 卡片：长按多选需要禁用系统文本选择/长按呼出菜单（iOS callout / Android contextmenu） */
+/* 底部撤销条入场 */
+@keyframes toast-in-bottom {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in-bottom { animation: toast-in-bottom 0.24s var(--ease-out-expo); }
+
+/* 撤销删除倒计时进度条 */
+@keyframes undo-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.undo-drain {
+  transform-origin: left center;
+  animation: undo-drain 5.5s linear forwards;
+}
+
+/* 卡片：长按多选需要禁用系统文本选择/长按呼出菜单 */
 .swipe-card {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* 播放提示呼吸 —— 极轻的注意力引导，不与文字争抢 */
-@keyframes hint-pulse {
-  0%, 100% { opacity: 0.72; }
-  50% { opacity: 1; }
+/* 播放中录制呼吸点 —— 克制的暗房信号灯 */
+@keyframes playing-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
 }
-.play-hint { animation: hint-pulse 2.4s ease-in-out infinite; }
+.playing-pulse { animation: playing-pulse 1.8s ease-in-out infinite; }
 
-/* 化妆镜卡片与弹窗入场 */
+/* 下拉菜单按锚点方向丝滑展开 */
+@keyframes menu-in-down {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes menu-in-up {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 弹窗、遮罩与抽屉入场 */
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes mirror-pop {
-  from { transform: scale(0.95) translateY(6px); opacity: 0; }
+  from { transform: scale(0.95) translateY(10px); opacity: 0; }
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
 @keyframes drawer-in-right {
-  from { transform: translateX(24px); opacity: 0; }
+  from { transform: translateX(36px); opacity: 0; }
   to { transform: translateX(0); opacity: 1; }
 }
 @keyframes drawer-in-bottom {
-  from { transform: translateY(24px); opacity: 0; }
+  from { transform: translateY(36px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-@keyframes countdown-pop {
-  0% { transform: scale(1.18); opacity: 0; }
-  25% { transform: scale(1); opacity: 1; }
-  85% { transform: scale(1); opacity: 1; }
-  100% { transform: scale(0.94); opacity: 0.25; }
-}
-.countdown-pop { animation: countdown-pop 0.95s cubic-bezier(0.22, 1, 0.36, 1); }
 
 /* ================================================================
    Reduced Motion
@@ -232,29 +313,48 @@ button { touch-action: manipulation; cursor: pointer; }
   }
 }
 
-/* Shared controls keep touch geometry and visual roles consistent across views. */
+/* ================================================================
+   Shared Controls & Interactive Surfaces
+   ================================================================ */
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
-input::placeholder, textarea::placeholder { color: var(--color-text-muted); }
+
+input::placeholder, textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
 button:disabled { cursor: default; }
+
 .action-primary {
   display: inline-flex;
   min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0 1rem;
+  padding: 0 1.125rem;
   border-radius: var(--radius-pill);
   background: var(--color-accent);
   color: var(--color-canvas);
   font-size: var(--text-control);
   font-weight: 600;
-  transition: background-color 150ms, scale 150ms;
+  box-shadow: 0 2px 10px -2px rgba(212, 164, 50, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms var(--ease-out-expo);
 }
-.action-primary:active { scale: 0.96; }
-.action-primary:disabled { opacity: 0.35; }
+.action-primary:hover:not(:disabled) {
+  background: var(--color-accent-bright);
+  box-shadow: 0 4px 16px -2px rgba(212, 164, 50, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.action-primary:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.action-primary:disabled {
+  opacity: 0.35;
+  box-shadow: none;
+}
+
 .action-secondary {
   display: inline-flex;
   min-height: var(--control-height);
@@ -262,46 +362,89 @@ button:disabled { cursor: default; }
   justify-content: center;
   gap: 0.5rem;
   padding: 0 1rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--color-text-primary);
   font-size: var(--text-control);
   font-weight: 500;
-  transition: background-color 150ms, border-color 150ms, scale 150ms;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-out-expo);
 }
-.action-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.16); }
-.action-secondary:active:not(:disabled) { scale: 0.96; }
+.action-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.action-secondary:active:not(:disabled) {
+  transform: scale(0.96);
+}
 .action-secondary:disabled { opacity: 0.38; }
+
 .filter-chip {
   display: flex;
   min-height: var(--control-height);
   flex-shrink: 0;
   align-items: center;
   gap: 0.375rem;
-  padding: 0 1rem;
+  padding: 0 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: var(--radius-pill);
-  background: rgb(255 255 255 / 0.08);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--color-text-secondary);
   font-size: var(--text-control);
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 150ms, color 150ms;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms var(--ease-out-expo);
 }
-.filter-chip.is-active { background: var(--color-text-primary); color: var(--color-canvas); font-weight: 600; }
+.filter-chip:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.13);
+  color: var(--color-text-primary);
+}
+.filter-chip:active { transform: scale(0.96); }
+.filter-chip.is-active {
+  border-color: transparent;
+  background: var(--color-text-primary);
+  color: var(--color-canvas);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* ================================================================
+   Dropdown Menu — 锚点方向展开 + 嵌入式高光菜单项
+   ================================================================ */
+
 .dropdown-menu {
   position: fixed;
   z-index: 90;
-  width: min(15rem, calc(100vw - 24px));
-  padding: 0.375rem 0;
+  width: min(15.25rem, calc(100vw - 24px));
+  padding: 0.375rem;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
   background: var(--color-raised);
   color: var(--color-text-primary);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  box-shadow: var(--shadow-menu);
+  transform-origin: top left;
+  animation: menu-in-down 0.18s var(--ease-out-expo);
 }
+.dropdown-menu[data-placement="bottom-end"] {
+  transform-origin: top right;
+}
+.dropdown-menu[data-placement="top-start"] {
+  transform-origin: bottom left;
+  animation-name: menu-in-up;
+}
+.dropdown-menu[data-placement="top-end"] {
+  transform-origin: bottom right;
+  animation-name: menu-in-up;
+}
+
+/* ================================================================
+   Native Dialog & Responsive Drawer
+   ================================================================ */
+
 .modal-frame[open] {
   display: flex;
   width: 100%;
@@ -316,15 +459,18 @@ button:disabled { cursor: default; }
   background: transparent;
   color: var(--color-text-primary);
 }
-.modal-frame::backdrop { background: rgb(0 0 0 / 0.65); }
+.modal-frame::backdrop {
+  background: rgba(4, 4, 6, 0.72);
+  animation: backdrop-in 0.2s ease-out;
+}
 .modal-frame > div {
   max-height: 100%;
-  animation: mirror-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mirror-pop 0.24s var(--ease-out-expo);
 }
 .modal-frame.is-drawer { justify-content: flex-end; padding: 0; }
-.modal-frame.is-drawer::backdrop { background: rgb(0 0 0 / 0.28); }
+.modal-frame.is-drawer::backdrop { background: rgba(4, 4, 6, 0.36); }
 .modal-frame.is-drawer > div {
-  animation: drawer-in-right 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: drawer-in-right 0.28s var(--ease-out-expo);
 }
 @media (orientation: portrait) and (max-width: 639px) {
   .modal-frame.is-drawer {
@@ -333,17 +479,22 @@ button:disabled { cursor: default; }
   }
   .modal-frame.is-drawer > .settings-drawer {
     height: auto;
-    max-height: 58dvh;
+    max-height: 76dvh;
     width: 100%;
     max-width: none;
     border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
     border-radius: 1.5rem 1.5rem 0 0;
   }
   .modal-frame.is-drawer > div {
-    animation: drawer-in-bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: drawer-in-bottom 0.28s var(--ease-out-expo);
   }
 }
+
+/* ================================================================
+   Precision Range Slider — 动态流金进度轨道 + 立体阻尼滑块
+   ================================================================ */
+
 .range-input {
   height: 44px;
   min-width: 0;
@@ -352,15 +503,62 @@ button:disabled { cursor: default; }
   background: transparent;
   cursor: pointer;
 }
-.range-input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 0.15); }
+.range-input::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--color-accent) 0%,
+    var(--color-accent) var(--range-pct, 0%),
+    rgba(255, 255, 255, 0.14) var(--range-pct, 0%),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  transition: background 80ms linear;
+}
 .range-input::-webkit-slider-thumb {
   appearance: none;
-  margin-top: -9px;
-  width: 24px;
-  height: 24px;
+  margin-top: -8.5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface);
+  background: var(--color-text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: transform 160ms var(--ease-out-expo), box-shadow 160ms ease, background-color 160ms ease;
+}
+.range-input:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(212, 164, 50, 0.2);
+}
+.range-input:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+  background: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65), 0 0 0 4px rgba(212, 164, 50, 0.28);
+}
+.range-input::-moz-range-track {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+}
+.range-input::-moz-range-progress {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.range-input::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-surface);
   border-radius: 50%;
   background: var(--color-text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.52);
+  transition: transform 160ms var(--ease-out-expo), box-shadow 160ms ease;
 }
-.range-input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 0.15); }
-.range-input::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--color-text-primary); }
-.teleprompter-touch { overflow-anchor: none; }
+.range-input:hover::-moz-range-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(212, 164, 50, 0.2);
+}
+.range-input:active::-moz-range-thumb {
+  transform: scale(1.16);
+  background: #FFFFFF;
+}

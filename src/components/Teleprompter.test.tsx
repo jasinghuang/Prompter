@@ -378,18 +378,18 @@ it('播放时拖动正文会暂停，松手不误触恢复播放', () => {
 });
 
 
-it('设置打开时保持阅读标线可见以便实时对照，同时隐藏底部控制条防重叠', () => {
+it('设置打开时隐藏阅读标线与底部控制条，关闭后恢复', () => {
   renderTel();
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
   fireEvent.click(screen.getByLabelText('设置'));
-  expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
+  expect(document.querySelector('[data-reading-guides]')).toBeNull();
   expect(document.querySelector('.glass-bar')!.className).toContain('pointer-events-none');
   fireEvent.click(screen.getByLabelText('关闭设置'));
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
   expect(document.querySelector('.glass-bar')!.className).not.toContain('pointer-events-none');
 });
 
-it('空稿件进入提词器展示空态引导并拦截空转播放', () => {
+it('空稿件进入提词器展示空态引导且不渲染开始提词/倒计时按钮', () => {
   const onBack = vi.fn();
   render(
     <Teleprompter
@@ -404,28 +404,21 @@ it('空稿件进入提词器展示空态引导并拦截空转播放', () => {
     />
   );
   expect(screen.getByText('这篇稿件还没有内容')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '开始提词' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /开始提词/ })).toBeNull();
+  expect(screen.queryByText('3s')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '返回稿件列表' }));
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-it('开启 3 秒倒计时后点击开始提词先倒数 3-2-1 再进入滚动，且 Esc 可取消', () => {
-  vi.useFakeTimers();
-  renderTel({ ...DEFAULT_SETTINGS, countdownSeconds: 3 });
-  fireEvent.click(screen.getByRole('button', { name: '开始提词' }));
-  expect(screen.getByText('3')).toBeInTheDocument();
-  act(() => { vi.advanceTimersByTime(1000); });
-  expect(screen.getByText('2')).toBeInTheDocument();
-  fireEvent.keyDown(window, { code: 'Escape' });
-  expect(screen.queryByText('2')).toBeNull();
-  // 再次开始并完整走完 3 秒进入播放（每秒 setTimeout 在下一轮 effect 注册，逐秒推进）
-  fireEvent.click(screen.getByRole('button', { name: '开始提词' }));
-  act(() => { vi.advanceTimersByTime(1000); });
-  act(() => { vi.advanceTimersByTime(1000); });
-  act(() => { vi.advanceTimersByTime(1000); });
+it('轻点屏幕直接开始滚动（无开始提词按钮与 3 秒倒计时）', () => {
+  renderTel();
+  expect(screen.queryByRole('button', { name: /开始提词/ })).toBeNull();
+  expect(screen.queryByText('3s')).toBeNull();
+  const vp = document.querySelector('.teleprompter-touch')!;
+  fireEvent.pointerDown(vp, { clientY: 100 });
+  fireEvent.pointerUp(vp, { clientY: 100 });
   const calls = vi.mocked(useAutoScroll).mock.calls;
   expect(calls[calls.length - 1][0].running).toBe(true);
-  vi.useRealTimers();
 });
 
 it('快捷键 R 回到顶部，Esc 返回列表', () => {

@@ -67,8 +67,7 @@ export function CameraMirror({ open, onClose }: Props) {
   return (
     <Dialog label="前置镜子" onClose={onClose}>
       <div
-        className="relative aspect-square h-[72%] max-w-[66%] overflow-hidden rounded-[22px] border border-white/10 bg-surface shadow-2xl landscape:aspect-[16/10] landscape:h-[75%] landscape:max-w-[80%]"
-        style={{ animation: 'mirror-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1)' }}
+        className="surface-raised relative aspect-square h-[72%] max-w-[66%] overflow-hidden rounded-[24px] border border-white/[0.12] bg-surface landscape:aspect-[16/10] landscape:h-[75%] landscape:max-w-[80%]"
         onClick={(e) => e.stopPropagation()}
       >
         <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
@@ -76,7 +75,7 @@ export function CameraMirror({ open, onClose }: Props) {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-secondary">
             {status === 'loading' ? (
               <>
-                <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-white/15 border-t-accent" />
+                <span className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-white/15 border-t-accent" />
                 <span>正在开启前置摄像头…</span>
               </>
             ) : (
@@ -96,11 +95,12 @@ export function CameraMirror({ open, onClose }: Props) {
           </div>
         )}
         <button
+          type="button"
           onClick={onClose}
           aria-label="关闭镜子"
-          className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white transition-colors hover:bg-black/70 active:scale-[0.96]"
+          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white transition-[background-color,transform] duration-150 hover:bg-black/75 active:scale-[0.94]"
         >
-          <X size={15} />
+          <X size={16} />
         </button>
       </div>
     </Dialog>

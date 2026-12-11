@@ -252,12 +252,13 @@ export default function App() {
         onImportLibrary={handleImportLibrary}
         hasInstallPrompt={installPromptVisible}
       />
-      {/* 撤销删除（5.5 秒窗口，底部拇指可达区显示，避开安装条） */}
+      {/* 撤销删除（5.5 秒窗口，底部拇指可达区显示，附带渐消金线提示） */}
       {undoable && (
         <div
+          key={undoable.items.map((i) => i.script.id).join(',')}
           role="status"
           aria-live="polite"
-          className={`toast-in fixed inset-x-0 z-[95] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full border border-accent/30 surface-raised glass-surface py-1.5 pl-4 pr-2 shadow-2xl ${
+          className={`toast-in-bottom surface-dock fixed inset-x-0 z-[95] mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 overflow-hidden rounded-full border border-accent/35 py-1.5 pl-4 pr-2 ${
             installPromptVisible
               ? 'bottom-[calc(6.25rem+env(safe-area-inset-bottom))]'
               : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]'
@@ -272,16 +273,17 @@ export default function App() {
             type="button"
             onClick={handleUndoDelete}
             aria-label="撤销删除"
-            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-muted px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent/25 active:scale-[0.96]"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-muted px-4 text-sm font-semibold text-accent transition-[background-color,transform] duration-150 hover:bg-accent/25 active:scale-[0.95]"
           >
             <Undo2 size={14} />
             撤销删除
           </button>
+          <span aria-hidden="true" className="undo-drain pointer-events-none absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-accent/70" />
         </div>
       )}
       {!undoable && statusToast && (
         <div role="status" aria-live="polite" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[80] mx-auto w-fit">
-          <div className="rounded-full border border-white/10 surface-raised glass-surface px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
+          <div className="surface-dock rounded-full border border-white/[0.1] px-5 py-2.5 text-sm font-medium text-white">
             {statusToast}
           </div>
         </div>

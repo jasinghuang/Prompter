@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 
 export function Capsule({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-12 shrink-0 items-center rounded-full border border-border bg-surface px-0.5">
+    <div className="surface-dock flex h-12 shrink-0 items-center rounded-full border border-white/[0.09] px-0.5">
       {children}
     </div>
   );
 }
 
 export function CapsuleDivider() {
-  return <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/10" />;
+  return <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-white/[0.09]" />;
 }
 
 interface CapsuleButtonProps {
@@ -23,11 +23,14 @@ interface CapsuleButtonProps {
 export function CapsuleButton({ label, onClick, children, active }: CapsuleButtonProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`flex h-11 min-w-11 items-center justify-center rounded-full px-3 transition-colors active:scale-[0.96] ${
-        active ? 'bg-green-500/[0.16] text-green-400' : 'text-white/65 hover:bg-white/10 hover:text-white'
+      className={`flex h-11 min-w-11 items-center justify-center rounded-full px-3 transition-[background-color,color,transform] duration-150 active:scale-[0.94] ${
+        active
+          ? 'bg-green-500/[0.16] text-green-400 hover:bg-green-500/[0.24]'
+          : 'text-white/70 hover:bg-white/[0.09] hover:text-white'
       }`}
     >
       {children}

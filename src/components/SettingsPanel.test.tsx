@@ -81,27 +81,17 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('设置')).toBeInTheDocument();
   });
 
-  it('点击拍摄预设「分光镜」一次性切换字号、居中视线与镜像', () => {
-    const onChange = vi.fn();
-    render(<SettingsPanel {...baseProps} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: '分光镜' }));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
-      fontSize: 72,
-      guidePosition: 'center',
-      mirror: true,
-    }));
+  it('已移除拍摄预设与视线引导选项', () => {
+    render(<SettingsPanel {...baseProps} />);
+    expect(screen.queryByText('拍摄预设')).toBeNull();
+    expect(screen.queryByText('视线引导')).toBeNull();
+    expect(screen.queryByText('分光镜')).toBeNull();
   });
 
-  it('点击字间距档位与恢复默认正确回调', () => {
+  it('拖动字间距滑块调用 onChange({ letterSpacing })', () => {
     const onChange = vi.fn();
     render(<SettingsPanel {...baseProps} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: '宽松' }));
-    expect(onChange).toHaveBeenCalledWith({ letterSpacing: 0.12 });
-    fireEvent.click(screen.getByRole('button', { name: '恢复默认设置' }));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
-      fontSize: DEFAULT_SETTINGS.fontSize,
-      guidePosition: DEFAULT_SETTINGS.guidePosition,
-      mirror: false,
-    }));
+    fireEvent.change(screen.getByLabelText('字间距'), { target: { value: '0.12' } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ letterSpacing: 0.12 }));
   });
 });

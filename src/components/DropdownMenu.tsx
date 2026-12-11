@@ -9,9 +9,11 @@ interface Props {
   children: ReactNode;
 }
 
+type Placement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end';
+
 export function DropdownMenu({ anchor, label, align = 'start', onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number }>();
+  const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number; placement: Placement }>();
 
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -29,10 +31,12 @@ export function DropdownMenu({ anchor, label, align = 'start', onClose, children
       const upward = menu.scrollHeight > below && above > below;
       const maxHeight = upward ? above : below;
       const left = align === 'end' ? rect.right - menu.offsetWidth : rect.left;
+      const placement: Placement = `${upward ? 'top' : 'bottom'}-${align}`;
       setPosition({
         left: Math.max(x + 12, Math.min(left, x + width - menu.offsetWidth - 12)),
         top: upward ? rect.top - 8 - Math.min(menu.scrollHeight, maxHeight) : rect.bottom + 8,
         maxHeight,
+        placement,
       });
     };
     place();
@@ -66,8 +70,13 @@ export function DropdownMenu({ anchor, label, align = 'start', onClose, children
       ref={ref}
       role="menu"
       aria-label={label}
+      data-placement={position?.placement ?? `bottom-${align}`}
       className="dropdown-menu"
-      style={{ ...position, visibility: position ? 'visible' : 'hidden' }}
+      style={
+        position
+          ? { left: position.left, top: position.top, maxHeight: position.maxHeight, visibility: 'visible' }
+          : { visibility: 'hidden' }
+      }
       onKeyDown={(event) => {
         if (event.key === 'Escape' || event.key === 'Tab') {
           if (event.key === 'Escape') event.preventDefault();
