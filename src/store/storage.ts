@@ -106,6 +106,13 @@ export function loadSettings(): Loaded<TeleprompterSettings> {
     else if (parsed.splitMode !== undefined) invalid = true;
     if (typeof parsed.splitKeyword === 'string') value.splitKeyword = parsed.splitKeyword;
     else if (parsed.splitKeyword !== undefined) invalid = true;
+    if (Array.isArray(parsed.cleanRules) && parsed.cleanRules.every((r) => typeof r === 'string')) {
+      value.cleanRules = parsed.cleanRules.map((r) => r.trim()).filter(Boolean);
+    } else if (parsed.cleanRules !== undefined) {
+      invalid = true;
+    }
+    if (typeof parsed.autoCleanOnPaste === 'boolean') value.autoCleanOnPaste = parsed.autoCleanOnPaste;
+    else if (parsed.autoCleanOnPaste !== undefined) invalid = true;
     return { value, invalid };
   });
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tokenize, countReadableChars } from './tokens';
+import { tokenize, countReadableChars, isSpokenChar } from './tokens';
 
 describe('tokenize', () => {
   it('把字符串拆成带索引的 token 数组', () => {
@@ -27,12 +27,20 @@ describe('tokenize', () => {
   });
 });
 
-describe('countReadableChars', () => {
-  it('统计非空白字符数', () => {
+describe('isSpokenChar & countReadableChars', () => {
+  it('仅统计汉字、字母和数字，排除空白与中英文标点符号', () => {
     expect(countReadableChars('你 好\n世界')).toBe(4);
+    expect(countReadableChars('你好，世界！2026年，OK? —（测试）')).toBe(13);
+    expect(isSpokenChar('，')).toBe(false);
+    expect(isSpokenChar('!')).toBe(false);
+    expect(isSpokenChar(' ')).toBe(false);
+    expect(isSpokenChar('字')).toBe(true);
+    expect(isSpokenChar('9')).toBe(true);
+    expect(isSpokenChar('A')).toBe(true);
   });
 
-  it('空串为 0', () => {
+  it('纯标点或空串为 0', () => {
     expect(countReadableChars('')).toBe(0);
+    expect(countReadableChars('，。！？……  \n  —()')).toBe(0);
   });
 });

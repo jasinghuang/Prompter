@@ -93,4 +93,18 @@ describe('存储数据校验', () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ mirror: false, letterSpacing: 0, lineHeight: 1.7, autoReturnOnComplete: true }));
     expect(loadSettings()).toMatchObject({ value: { ...DEFAULT_SETTINGS, mirror: false, letterSpacing: 0, lineHeight: 1.7 }, issue: null });
   });
+
+  it('cleanRules 与 autoCleanOnPaste 正常存取并校验异常类型', () => {
+    saveSettings({ ...DEFAULT_SETTINGS, cleanRules: ['注：', '免责声明：'], autoCleanOnPaste: false });
+    expect(loadSettings()).toMatchObject({
+      value: { ...DEFAULT_SETTINGS, cleanRules: ['注：', '免责声明：'], autoCleanOnPaste: false },
+      issue: null,
+    });
+
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ cleanRules: ['  注： ', '', '注：', 123], autoCleanOnPaste: 'yes' }));
+    const loaded = loadSettings();
+    expect(loaded.issue).toBe('invalid');
+    expect(loaded.value.cleanRules).toEqual(['注：']);
+    expect(loaded.value.autoCleanOnPaste).toBe(DEFAULT_SETTINGS.autoCleanOnPaste);
+  });
 });

@@ -1,38 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CircleCheck, Edit3, Folder, Star, Trash2, X } from 'lucide-react';
+import { Check, CircleCheck, Edit3, Folder, Star, Trash2 } from 'lucide-react';
 import { Script, DEFAULT_SETTINGS } from '../types';
 import { estimateDurationSeconds } from '../lib/speed';
 import { formatTime } from '../lib/format';
-import {
-  useSwipeAction,
-  SWIPE_LIMIT_RIGHT,
-  REVEAL_FILMED_PX,
-  REVEAL_DELETE_PX,
-  COMMIT_DELETE_PX,
-} from '../hooks/useSwipeAction';
 
-/** 长按进入多选的触发时长 */
+/** Hold duration before entering multi-select mode. */
 export const LONG_PRESS_MS = 500;
-/** 长按容忍位移（超过视为拖动/滑动，取消长按） */
+/** Pointer drift threshold (px) that cancels a pending long press so scrolling stays fluid. */
 const LONG_PRESS_SLOP = 10;
 
 interface Props {
   script: Script;
   isFilmed: boolean;
   charCount: number;
-  /** 滚动速度（字/分），用于估算口播时长 */
+  /** Scroll speed (chars/min) used to estimate reading duration. */
   speed?: number;
   starred?: boolean;
-  /** 最近打开（返回列表时金边微光定位） */
+  /** Highlights the most recently opened card when returning to the list. */
   highlighted?: boolean;
-  /** 多选模式：点击=切换选中，禁用滑动与内部按钮 */
+  /** Multi-select mode turns card taps into selection toggles and hides per-card actions. */
   selectMode?: boolean;
   isSelected?: boolean;
   onToggleSelect?: (id: string) => void;
-  /** 长按触发（进入多选并选中本卡） */
   onLongPress?: (id: string) => void;
   onToggleStar?: () => void;
-  /** 打开「移动到文件夹」弹层 */
   onOpenFolderPicker?: () => void;
   onOpen: (id: string) => void;
   onEdit: (id: string) => void;
@@ -40,18 +31,29 @@ interface Props {
   onToggleFilmed: (id: string) => void;
 }
 
-export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SETTINGS.scrollSpeed, starred, highlighted, selectMode, isSelected, onToggleSelect, onLongPress, onToggleStar, onOpenFolderPicker, onOpen, onEdit, onDelete, onToggleFilmed }: Props) {
+export function ScriptCard({
+  script,
+  isFilmed,
+  charCount,
+  speed = DEFAULT_SETTINGS.scrollSpeed,
+  starred,
+  highlighted,
+  selectMode,
+  isSelected,
+  onToggleSelect,
+  onLongPress,
+  onToggleStar,
+  onOpenFolderPicker,
+  onOpen,
+  onEdit,
+  onDelete,
+  onToggleFilmed,
+}: Props) {
   const displayTitle = script.title.trim() || '未命名稿件';
-  // 删除退场：先播放收起动画，动画结束才真正 onDelete（配合上层撤销机制）
+  // Play exit animation before deleting so remaining cards can FLIP smoothly into place.
   const [exiting, setExiting] = useState(false);
   const beginExit = useCallback(() => setExiting(true), []);
 
-  const { offset: swipeX, shaking, swipingRef, clearShaking, bind } = useSwipeAction({
-    onCommitRight: () => onToggleFilmed(script.id),
-    onCommitLeft: beginExit,
-  });
-
-  // 长按进入多选：按下起计时，位移超限/松手/系统取消即掐掉；触发后抑制随后的 click
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFiredRef = useRef(false);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -91,16 +93,11 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
       onToggleSelect?.(script.id);
       return;
     }
-    if (swipingRef.current) return;
     onOpen(script.id);
   };
 
   const handleAnimationEnd = () => {
-    if (exiting) {
-      onDelete(script.id);
-      return;
-    }
-    clearShaking();
+    if (exiting) onDelete(script.id);
   };
 
   const baseStyle = selectMode && isSelected
@@ -113,16 +110,14 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
 
   return (
     <div
-      className={`swipe-card group relative overflow-hidden rounded-2xl border transition-[border-color,background-color,box-shadow,scale] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.96] ${baseStyle}${shaking ? ' swipe-shake' : ''}${exiting ? ' card-exit' : ''}`}
+      className={`script-card group relative overflow-hidden rounded-2xl border transition-[border-color,background-color,box-shadow,scale] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.96] ${baseStyle}${exiting ? ' card-exit' : ''}`}
       onAnimationEnd={handleAnimationEnd}
       onPointerDown={handleRootPointerDown}
       onPointerMove={handleRootPointerMove}
       onPointerUp={cancelLongPress}
       onPointerCancel={cancelLongPress}
       onContextMenu={(e) => e.preventDefault()}
-      {...(selectMode || exiting ? {} : bind)}
     >
-      {/* 多选圈（右上角） */}
       {selectMode && (
         <div
           className={`absolute right-3 top-3 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full border transition-[background-color,border-color,transform] duration-150 ${
@@ -134,62 +129,9 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
         </div>
       )}
 
-      {/* Right swipe (→): filmed action on the left */}
-      <div
-        className="absolute inset-y-0 left-0 flex w-[72px] items-center justify-center rounded-l-2xl transition-opacity duration-200"
-        style={{
-          background: swipeX > REVEAL_FILMED_PX ? (isFilmed ? '#52525B' : 'var(--color-success)') : 'transparent',
-          opacity: swipeX > REVEAL_FILMED_PX ? 1 : 0,
-        }}
-      >
-        {isFilmed ? (
-          <X size={20} strokeWidth={3} className="text-white" />
-        ) : (
-          <Check size={20} strokeWidth={3} className="text-white" />
-        )}
-      </div>
-
-      {/* Left swipe hint (←) */}
-      <div
-        className="absolute inset-y-0 flex items-center justify-center overflow-hidden"
-        style={{
-          right: '72px',
-          width: `${Math.max(0, Math.min(80, -swipeX - 72))}px`,
-          background: 'linear-gradient(to left, rgba(220,38,38,0.85), rgba(220,38,38,0.15))',
-          opacity: swipeX < -SWIPE_LIMIT_RIGHT ? 1 : 0,
-          transition: swipingRef.current ? 'none' : 'opacity 0.2s',
-        }}
-      >
-        <span className="whitespace-nowrap text-meta font-semibold tracking-wide text-white/95">
-          {swipeX <= COMMIT_DELETE_PX ? '松开删除' : '继续滑动'}
-        </span>
-      </div>
-
-      {/* Left swipe (←): red "删除" on the right */}
-      <div
-        className="absolute inset-y-0 right-0 flex w-[72px] items-center justify-center rounded-r-2xl transition-opacity duration-200"
-        style={{
-          background: swipeX < COMMIT_DELETE_PX ? '#B91C1C' : (swipeX < REVEAL_DELETE_PX ? 'var(--color-danger)' : 'transparent'),
-          opacity: swipeX < REVEAL_DELETE_PX ? 1 : 0,
-        }}
-      >
-        <Trash2
-          size={20}
-          strokeWidth={2.5}
-          className="text-white transition-transform duration-150"
-          style={{ transform: swipeX < COMMIT_DELETE_PX ? 'scale(1.15)' : 'scale(1)' }}
-        />
-      </div>
-
-      {/* Card content — slides on swipe */}
       <div
         data-testid={`content-${script.id}`}
         className="relative px-4 py-3"
-        style={{
-          transform: `translateX(${swipeX}px)`,
-          background: swipeX !== 0 ? 'var(--color-surface)' : undefined,
-          transition: swipingRef.current ? 'none' : 'transform 0.28s var(--ease-out-expo)',
-        }}
         onClick={handleCardClick}
       >
         <div className="flex min-h-11 items-center gap-2">
@@ -204,7 +146,7 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
               {displayTitle}
             </button>
           </h3>
-          {/* 操作区：标拍 + 编辑，与破坏性「删除」以细线分隔避免误触 */}
+          {/* Separate destructive delete from filming/editing actions with a hairline divider. */}
           <div data-card-action className={`flex shrink-0 items-center gap-0.5${selectMode ? ' invisible' : ''}`}>
             <button
               type="button"
@@ -247,7 +189,6 @@ export function SwipeableCard({ script, isFilmed, charCount, speed = DEFAULT_SET
           <p className="line-clamp-2 text-sm leading-relaxed text-secondary/90">{script.content}</p>
         )}
 
-        {/* 底栏：元信息 + 自适应分组胶囊 + 星标 */}
         <footer className="mt-3 flex items-center gap-2">
           <div className="min-w-0 flex-1 space-y-0.5 text-meta leading-4">
             <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">

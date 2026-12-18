@@ -63,3 +63,25 @@ PWA 已恢复原来的 `Prompter` 仓库名称及 `/Prompter/` 访问路径。�
 - 分组按钮 88×44px、星标按钮 44×44px，图标均 20px，有底色与边界；长分组名截断在按钮内，完整名称由移动弹层提供。按钮使用 data-card-action 避免长按被卡片多选截获，进入多选后禁用。
 - 设置左侧黄线有两种来源：正文阅读标线仍露在抽屉外；键盘打开时，带 tabIndex=-1 的整个面板会获得全高金色焦点轮廓。设置打开时隐藏阅读标线，关闭后恢复；移除面板容器 tabIndex，让原生 dialog 初始聚焦第一个控件（关闭按钮）。不要全局去掉 focus-visible，控件的键盘提示仍须保留。
 - 验收：238 项测试、类型检查、生产构建通过；Chrome 320×568、375×667、844×390、1024×768 验证已拍/未拍等高、长分组不换行、操作按钮可点击、搜索移除、鼠标/键盘打开设置无阅读标线和全高焦点边框。缓存版本 v6；生产 /Prompter/ 中实际标记切换、分组与星标操作、设置焦点、离线重载通过。
+
+
+## 2026-12-18：编辑页极简重构（无边框画布 / 底部胶囊工具坞 / 智能拆分实时预览）
+
+- 保持原版 Darkroom 2.0 视觉体系与设置抽屉（不添加拍摄场景预设）。
+- 重构 `ScriptEditor.tsx`：
+  - 极简顶栏：左侧展示字数、预计时长与自动保存状态（空稿时显示「新建稿件 · 已自动保存」），右侧「完成」胶囊保存返回。
+  - 纯平无描边写作画布：标题与正文均零边框且禁用全局 `:focus-visible` 外框描边，仅保留金色光标，彻底消除编辑框一圈描边。
+  - 底部悬浮暗房胶囊工具坞：整合「粘贴」（读取剪贴板并在光标/末尾插入，异常时友好引导手动粘贴）、「文件夹」（显示当前分组名或「未归入文件夹」，点击弹层选择与内联新建，保留 IME `isComposing` 保护）、「拆分」（带可拆分篇数角标）。
+  - 智能拆分原位预览：点击底栏「拆分」不弹窗，直接在当前编辑页正文段间原位渲染金色虚线裁切标（`--- ✂ 第 2 篇 ---`），底部胶囊原位变形为 `× | 空行 / 关键词 | 拆成 N 篇`；切到「关键词」时在底栏正上方浮出「拆分词」胶囊输入框，未匹配时按钮灰显「未匹配拆分词」，匹配后点亮金色一键拆分。
+- 播放页移除上下渐隐羽化遮罩（`.prompter-vignette-top` / `.prompter-vignette-bottom`）；列表卡片移除左右滑动手势与 `useSwipeAction` hook，标记已拍与删除统一走卡片按钮（保留长按多选与 5.5 秒撤销删除）。
+- 排除标点字数统计 + 逐行跟嘴变速滚动：
+  - `src/lib/tokens.ts` 新增 `isSpokenChar`（`/^[\p{L}\p{N}]$/u`），`countReadableChars` 仅统计汉字、字母和数字，不再把中英文标点和空白算入字数与预计口播时长。
+  - `src/lib/pacing.ts` 与 `Teleprompter.tsx` 在测量视觉行时同步记录每行真实发声字数 `spokenChars` 与行高，播放时按当前阅读标线所在行的真实字数动态计算行速（段间大间距额外预留约 2 字换气时间，相对整篇均速钳位在 0.5×–2.2× 防忽快忽慢），并由 `useAutoScroll.ts` 通过 180ms 指数平滑过渡速率。
+- 可配置脚本屏蔽词（非破坏性删除线屏蔽）：
+  - 新增 `src/lib/clean.ts`（`segmentScriptContent` 区间分段 + `cleanScriptContent` 过滤）与 `src/components/CleanRulesDialog.tsx`，在 `TeleprompterSettings` 新增 `cleanRules`（默认 `['注：']`）和 `autoCleanOnPaste`（默认 `true`），对旧版 `localStorage` 静默补默认不触发修复警告。
+  - 行首匹配规则（自动兼容中英文冒号 `:` / `：`）整行屏蔽，同时支持固定话术精确匹配。原文始终完整保留，开启「开启自动屏蔽」后：编辑页通过与 `<textarea>` 同格叠放的 CSS Grid 同步镜像层实时标出删除线（用户一眼看清屏蔽了哪里，关闭开关或删除规则即刻恢复），列表页与编辑页字数/预计时长均自动剔除屏蔽字数，提词播放页自动跳过屏蔽内容。规则弹窗精简为输入框、已启用规则列表与开关（不含预设常用词模块）。
+  - 编辑保存时接入 `resolveIndexAfterEdit`，修改正文后保留阅读进度位置。
+- 代码库整理与清理：
+  - 移除未被引用的 `FilterChip.tsx`、`SegmentedPill.tsx` 及 `src/index.css` 中 7 组孤立样式规则；`SwipeableCard.tsx` 重命名为 `ScriptCard.tsx`（`.swipe-card` → `.script-card`）；移除未使用的 `ScrollMode` 类型。
+  - 清理根目录误入库的配置编译产物（`vite.config.js/d.ts`、`vitest.config.js/d.ts`、`tsconfig.node.tsbuildinfo`），将 `tsconfig.node.json` 改为 `noEmit: true` 并在 `package.json` 的 `typecheck` 中一并校验，避免再次生成根目录散落文件。
+- 验收：30 个测试文件、256 项测试全部通过，`npm run typecheck`、`npm run build`（单文件 `dist/index.html` 约 374 kB，gzip 约 104 kB）通过。

@@ -150,31 +150,24 @@ describe('ScriptList', () => {
     expect(screen.queryByText('确认删除')).toBeNull();
   });
 
-  it('左滑越过 -130 松手进入退场动画，结束后删除（无弹窗）', () => {
+  it('左右滑动卡片不触发删除或标记已拍，需通过按钮操作', () => {
     const onDelete = vi.fn();
+    const onToggleFilmed = vi.fn();
     render(
-      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={onDelete} onCreate={() => {}} />
+      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={onToggleFilmed} onOpen={() => {}} onEdit={() => {}} onDelete={onDelete} onCreate={() => {}} />
     );
     const card = screen.getByTestId('content-1').parentElement!;
     fireEvent.touchStart(card, { touches: [{ clientX: 160, clientY: 50 }] });
-    fireEvent.touchMove(card, { touches: [{ clientX: 10, clientY: 50 }] }); // dx = -150
+    fireEvent.touchMove(card, { touches: [{ clientX: 10, clientY: 50 }] });
     fireEvent.touchEnd(card);
-    expect(onDelete).not.toHaveBeenCalled(); // 等待退场动画
-    fireEvent(card, new Event('animationend', { bubbles: true }));
-    expect(onDelete).toHaveBeenCalledWith('1');
-    expect(screen.queryByText('确认删除')).toBeNull();
-  });
-
-  it('左滑未越过 -130 松手不删除', () => {
-    const onDelete = vi.fn();
-    render(
-      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={onDelete} onCreate={() => {}} />
-    );
-    const card = screen.getByTestId('content-1').parentElement!;
-    fireEvent.touchStart(card, { touches: [{ clientX: 100, clientY: 50 }] });
-    fireEvent.touchMove(card, { touches: [{ clientX: 30, clientY: 50 }] }); // dx = -70
+    fireEvent.touchStart(card, { touches: [{ clientX: 50, clientY: 50 }] });
+    fireEvent.touchMove(card, { touches: [{ clientX: 150, clientY: 50 }] });
     fireEvent.touchEnd(card);
     expect(onDelete).not.toHaveBeenCalled();
+    expect(onToggleFilmed).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByLabelText('标记为已拍摄')[0]);
+    expect(onToggleFilmed).toHaveBeenCalledWith('1');
   });
 
   it('清空全部按钮调用 onDeleteAll（含确认）', () => {
@@ -193,32 +186,6 @@ describe('ScriptList', () => {
       <ScriptList scripts={[]} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     expect(screen.getByText(/暂无稿件/)).toBeInTheDocument();
-  });
-
-  it('滑动中内容层不透明背景（修复重叠），静止时透明', () => {
-    render(
-      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
-    );
-    const contentLayer = screen.getByTestId('content-1');
-    // 静止：无内联背景
-    expect(contentLayer.style.background).toBe('');
-    // 模拟左滑（dx = 50 → 10 = -40）
-    const card = contentLayer.parentElement!;
-    fireEvent.touchStart(card, { touches: [{ clientX: 50, clientY: 50 }] });
-    fireEvent.touchMove(card, { touches: [{ clientX: 10, clientY: 50 }] });
-    expect(contentLayer.style.background).not.toBe('');
-  });
-
-  it('右滑标记调用 onToggleFilmed', () => {
-    const onToggleFilmed = vi.fn();
-    render(
-      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={onToggleFilmed} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
-    );
-    const card = screen.getByTestId('content-1').parentElement!;
-    fireEvent.touchStart(card, { touches: [{ clientX: 50, clientY: 50 }] });
-    fireEvent.touchMove(card, { touches: [{ clientX: 120, clientY: 50 }] }); // dx = 70
-    fireEvent.touchEnd(card);
-    expect(onToggleFilmed).toHaveBeenCalledWith('1');
   });
 
   it('filmedIds 受控：已标记稿件显示绿标', () => {

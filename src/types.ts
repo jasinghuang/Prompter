@@ -12,8 +12,6 @@ export interface Script {
   folder?: string;
 }
 
-export type ScrollMode = 'manual' | 'auto';
-
 export type TextAlign = 'left' | 'center' | 'right';
 
 /** 智能拆分模式：paragraph=按空行 / keyword=按关键词 */
@@ -33,6 +31,10 @@ export interface TeleprompterSettings {
   splitMode: SplitMode;
   /** 智能拆分关键词（空字符串 = 未设置），默认 '' */
   splitKeyword: string;
+  /** 自动屏蔽/清理的文本规则（行首前缀删整行或精确匹配剔除） */
+  cleanRules: string[];
+  /** 粘贴稿件时自动执行清理 */
+  autoCleanOnPaste: boolean;
 }
 
 export const DEFAULT_SETTINGS: TeleprompterSettings = {
@@ -45,6 +47,8 @@ export const DEFAULT_SETTINGS: TeleprompterSettings = {
   textAlign: 'left',
   splitMode: 'paragraph',
   splitKeyword: '',
+  cleanRules: ['注：'],
+  autoCleanOnPaste: true,
 };
 
 export const FONT_SIZE_MIN = 24;

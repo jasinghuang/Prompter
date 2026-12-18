@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import App from './App';
 
 beforeEach(() => localStorage.clear());
@@ -41,8 +41,8 @@ describe('App', () => {
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), {
       target: { value: '标题甲\n内容甲\n\n标题乙\n内容乙' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
-    fireEvent.click(screen.getByRole('button', { name: '拆分并替换原稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
+    fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
@@ -56,11 +56,10 @@ describe('App', () => {
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), {
       target: { value: '开场白\n主持人：大家好' },
     });
-    const row = screen.getByRole('button', { name: /智能拆分/ }).parentElement!;
-    fireEvent.click(within(row).getByRole('button', { name: '关键词' }));
+    fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
+    fireEvent.click(screen.getByRole('button', { name: '关键词' }));
     fireEvent.change(screen.getByPlaceholderText('输入拆分关键词'), { target: { value: '主持人：' } });
-    fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
-    fireEvent.click(screen.getByRole('button', { name: '拆分并替换原稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
@@ -68,17 +67,17 @@ describe('App', () => {
     expect(scripts.map((s: { title: string }) => s.title)).toEqual(['主持人：大家好', '开场白']);
   });
 
-  it('智能拆分的产物继承父稿件的文件夹（支持保留原稿）', async () => {
+  it('智能拆分的产物继承父稿件的文件夹', async () => {
     localStorage.setItem('prompter_scripts', JSON.stringify([
       { id: '1', title: '批次', content: '甲段\n\n乙段', createdAt: 1, updatedAt: 1, folder: '带货' },
     ]));
     render(<App />);
     fireEvent.click(screen.getAllByLabelText('编辑稿件')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /智能拆分/ }));
-    fireEvent.click(screen.getByRole('button', { name: '拆分并保留原稿' }));
+    fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
+    fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
-    expect(scripts).toHaveLength(3);
+    expect(scripts).toHaveLength(2);
     expect(scripts.every((s: { folder?: string }) => s.folder === '带货')).toBe(true);
   });
 
@@ -86,6 +85,7 @@ describe('App', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /新建稿件/ }));
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), { target: { value: '内容' } });
+    fireEvent.click(screen.getByLabelText('选择分组'));
     fireEvent.click(screen.getByLabelText('新建分组'));
     fireEvent.change(screen.getByLabelText('新分组名'), { target: { value: '带货' } });
     fireEvent.keyDown(screen.getByLabelText('新分组名'), { key: 'Enter' });

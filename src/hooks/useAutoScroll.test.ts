@@ -79,6 +79,32 @@ describe('useAutoScroll', () => {
     tickFrames(10, 50);
     expect(onTick).toHaveBeenLastCalledWith(50);
   });
+  it('传入 getPxPerSec 时按当前位置动态平滑调整滚动速率', () => {
+    const vp = makeViewport();
+    // First 50px uses slower speed (50 px/s), once scrolled past 50px ramps up to 200 px/s
+    const getPxPerSec = (scrollTop: number) => (scrollTop < 50 ? 50 : 200);
+    renderHook(() =>
+      useAutoScroll({
+        running: true,
+        pxPerSec: 100,
+        getPxPerSec,
+        getViewport: () => vp,
+        getMaxOffset: () => 2000,
+        onTick: () => {},
+        onReachEnd: () => {},
+      })
+    );
+    // Start at scrollTop=0 -> speed starts at 50 px/s -> 1s moves ~50px
+    tickFrames(20, 50);
+    expect(vp.scrollTop).toBeCloseTo(50, 0);
+
+    // Now past 50px -> smoothed speed ramps smoothly toward 200 px/s over the next second
+    const before = vp.scrollTop;
+    tickFrames(20, 50);
+    const moved = vp.scrollTop - before;
+    expect(moved).toBeGreaterThan(150);
+    expect(moved).toBeLessThan(200);
+  });
 });
 
 it('后台恢复的大帧间隔不跳过稿件或直接读完', () => {

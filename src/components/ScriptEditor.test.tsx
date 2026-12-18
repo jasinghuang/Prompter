@@ -25,13 +25,12 @@ const makeProps = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function splitRow(): HTMLElement {
-  const btn = screen.getByRole('button', { name: /智能拆分/ });
-  return btn.parentElement as HTMLElement;
+function enterSplitPreview() {
+  fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
 }
 
-function splitButton(): HTMLButtonElement {
-  return screen.getByRole('button', { name: /智能拆分/ }) as HTMLButtonElement;
+function openFolderModal() {
+  fireEvent.click(screen.getByLabelText('选择分组'));
 }
 
 describe('ScriptEditor', () => {
@@ -54,121 +53,132 @@ describe('ScriptEditor', () => {
     expect(onSave).toHaveBeenCalledWith('1', '原标题', '新内容');
   });
 
-  it('返回按钮调用 onBack', () => {
+  it('点击顶栏「完成」按钮立即保存并调用 onBack', () => {
     const onBack = vi.fn();
-    render(<ScriptEditor {...makeProps({ onBack })} />);
+    const onSave = vi.fn();
+    render(<ScriptEditor {...makeProps({ onBack, onSave })} />);
     fireEvent.click(screen.getByTitle('返回'));
+    expect(onSave).toHaveBeenCalledWith('1', '原标题', '原内容');
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('标题输入框使用全局合规对比度 placeholder（不再降暗为 white/30）', () => {
+  it('标题与正文输入框无边框且禁用焦点外框描边', () => {
     render(<ScriptEditor {...makeProps()} />);
-    const el = screen.getByLabelText('稿件标题');
-    expect(el.className).not.toContain('placeholder-white/30');
-    expect(el.className).not.toContain('#71717A');
+    const titleEl = screen.getByLabelText('稿件标题');
+    const bodyEl = screen.getByPlaceholderText('在此输入或粘贴提词稿件...');
+    expect(titleEl.className).toContain('border-0');
+    expect(titleEl.className).toContain('focus-visible:outline-none');
+    expect(bodyEl.className).toContain('border-0');
+    expect(bodyEl.className).toContain('focus-visible:outline-none');
+    expect(bodyEl.className).toContain('text-white');
   });
 
-  it('正文文字为白色（非 white/50），使用全局合规对比度 placeholder', () => {
-    render(<ScriptEditor {...makeProps()} />);
-    const el = screen.getByPlaceholderText('在此输入或粘贴提词稿件...');
-    expect(el.className).toContain('text-white');
-    expect(el.className).not.toContain('text-white/50');
-    expect(el.className).not.toContain('placeholder-white/30');
-    expect(el.className).not.toContain('#71717A');
+  it('底栏粘贴按钮读取剪贴板内容并写入正文', async () => {
+    const readText = vi.fn().mockResolvedValue('粘贴的新口播台词');
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText },
+      configurable: true,
+    });
+    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '' }) })} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '粘贴' }));
+    });
+    expect(readText).toHaveBeenCalled();
+    expect(screen.getByDisplayValue('粘贴的新口播台词')).toBeInTheDocument();
   });
 
-  it('返回按钮与标题输入框同一行（左侧，胶囊壳包裹）', () => {
-    render(<ScriptEditor {...makeProps()} />);
-    const back = screen.getByTitle('返回');
-    const title = screen.getByLabelText('稿件标题');
-    // 胶囊壳与标题同处标题行，按钮在壳内居中
-    const capsule = back.parentElement!;
-    expect(capsule.className).toContain('rounded-full');
-    const wrapper = capsule.parentElement!;
-    expect(wrapper.parentElement).toBe(title.parentElement);
-    expect(wrapper.parentElement!.className).toContain('flex');
-    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // 返回按钮在标题左侧
+  it('底栏分组按钮打开分组弹层，点选文件夹触发 onFolderChange', () => {
+    const onFolderChange = vi.fn();
+    render(<ScriptEditor {...makeProps({ onFolderChange })} />);
+    expect(screen.getByLabelText('选择分组')).toHaveTextContent('未归入文件夹');
+    openFolderModal();
+    const sheet = screen.getByTestId('editor-folder-sheet');
+    fireEvent.click(within(sheet).getByText('口播'));
+    expect(onFolderChange).toHaveBeenCalledWith('口播');
   });
 
-  it('返回按钮胶囊与播放页同位（共用 --safe-top-bar、左 16px+safe-area，无负 margin）', () => {
-    render(<ScriptEditor {...makeProps()} />);
-    const back = screen.getByTitle('返回');
-    const capsule = back.parentElement!;
-    const wrapper = capsule.parentElement!;
-    expect(wrapper.className).not.toMatch(/-m[ltrb]-/); // 无负外距
-    const main = wrapper.closest('main')!;
-    expect(main.className).toContain('pt-[var(--safe-top-bar)]');
-    expect(back.className).toContain('justify-center');
+  it('分组弹层内联新建分组，回车提交并遵守中文 IME isComposing 防误触', () => {
+    const onFolderChange = vi.fn();
+    render(<ScriptEditor {...makeProps({ onFolderChange })} />);
+    openFolderModal();
+    fireEvent.click(screen.getByLabelText('新建分组'));
+    const input = screen.getByLabelText('新分组名');
+    fireEvent.change(input, { target: { value: '带货' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onFolderChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onFolderChange).toHaveBeenCalledWith('带货');
   });
 
-  // ── 智能拆分工具栏 ──
-
-  it('智能拆分按钮与拆分模式分段控件同一行，且不在标题行', () => {
-    render(<ScriptEditor {...makeProps()} />);
-    const row = splitRow();
-    const pill = row.querySelector('[data-segmented-pill]');
-    const title = screen.getByLabelText('稿件标题');
-    expect(splitButton().parentElement).toBe(row);
-    expect(pill).not.toBeNull();
-    expect(row.contains(pill)).toBe(true);
-    expect(title.parentElement).not.toBe(row);
-  });
-
-  it('默认空行模式不显示关键词输入框', () => {
-    render(<ScriptEditor {...makeProps()} />);
-    expect(screen.queryByPlaceholderText('输入拆分关键词')).toBeNull();
-  });
-
-  it('切换到关键词模式显示输入框并回调', () => {
-    const onSplitModeChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ onSplitModeChange })} />);
-    fireEvent.click(within(splitRow()).getByRole('button', { name: '关键词' }));
-    expect(onSplitModeChange).toHaveBeenCalledWith('keyword');
-  });
-
-  it('拆分关键词输入触发回调', () => {
-    const onSplitKeywordChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ splitMode: 'keyword', onSplitKeywordChange })} />);
-    fireEvent.change(screen.getByPlaceholderText('输入拆分关键词'), { target: { value: '主持人：' } });
-    expect(onSplitKeywordChange).toHaveBeenCalledWith('主持人：');
-  });
-
-  it('空行模式：正文含空行时按钮可用', () => {
-    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '甲\n\n乙' }) })} />);
-    expect(splitButton().disabled).toBe(false);
-  });
-
-  it('空行模式：正文无空行时按钮禁用', () => {
-    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '甲乙' }) })} />);
-    expect(splitButton().disabled).toBe(true);
-  });
-
-  it('关键词模式：关键词为空时按钮禁用', () => {
-    render(<ScriptEditor {...makeProps({ splitMode: 'keyword', splitKeyword: '', script: makeScript({ content: '甲主持人：乙' }) })} />);
-    expect(splitButton().disabled).toBe(true);
-  });
-
-  it('关键词模式：正文不含关键词时按钮禁用', () => {
-    render(<ScriptEditor {...makeProps({ splitMode: 'keyword', splitKeyword: '主持人：', script: makeScript({ content: '甲乙' }) })} />);
-    expect(splitButton().disabled).toBe(true);
-  });
-
-  it('关键词模式：正文含关键词时按钮可用', () => {
-    render(<ScriptEditor {...makeProps({ splitMode: 'keyword', splitKeyword: '主持人：', script: makeScript({ content: '甲主持人：乙' }) })} />);
-    expect(splitButton().disabled).toBe(false);
-  });
-
-  it('点击智能拆分弹出确认框，可选择保留或替换原稿并传入当前内容', () => {
+  it('点击底栏「拆分」原位进入拆分预览（无弹窗），正文间出现「第 2 篇 / 第 3 篇」分隔线，点「拆成 3 篇」直接拆分', () => {
     const onSplit = vi.fn();
-    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '旧内容' }), onSplit })} />);
-    fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), { target: { value: '新\n\n内容' } });
-    fireEvent.click(splitButton());
-    expect(onSplit).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '拆分并保留原稿' }));
-    expect(onSplit).toHaveBeenCalledWith('新\n\n内容', { keepOriginal: true });
+    const text = '第一段正文\n\n第二段正文\n\n第三段正文';
+    render(<ScriptEditor {...makeProps({ script: makeScript({ content: text }), onSplit })} />);
+    enterSplitPreview();
+
+    const preview = screen.getByTestId('inline-split-preview');
+    expect(within(preview).getByTestId('split-divider-2')).toHaveTextContent('第 2 篇');
+    expect(within(preview).getByTestId('split-divider-3')).toHaveTextContent('第 3 篇');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const confirmBtn = screen.getByRole('button', { name: '拆成 3 篇' });
+    expect(confirmBtn).not.toBeDisabled();
+    fireEvent.click(confirmBtn);
+    expect(onSplit).toHaveBeenCalledWith(text, { keepOriginal: false });
   });
 
-  it('编辑页展示实时字数、预估时长与自动保存状态', () => {
+  it('原位拆分预览：点左侧 × 退出预览回到正文编辑', () => {
+    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '甲\n\n乙' }) })} />);
+    enterSplitPreview();
+    expect(screen.getByTestId('inline-split-preview')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('退出拆分预览'));
+    expect(screen.queryByTestId('inline-split-preview')).toBeNull();
+    expect(screen.getByPlaceholderText('在此输入或粘贴提词稿件...')).toBeInTheDocument();
+  });
+
+  it('原位拆分预览：切到关键词模式浮出「拆分词」输入框，未匹配显示禁用态，匹配后点亮「拆成 N 篇」', () => {
+    const onSplitModeChange = vi.fn();
+    const { rerender } = render(
+      <ScriptEditor
+        {...makeProps({
+          script: makeScript({ content: '开场白\n主持人：大家好\n主持人：今天聊提词器' }),
+          onSplitModeChange,
+        })}
+      />
+    );
+    enterSplitPreview();
+    fireEvent.click(screen.getByRole('button', { name: '关键词' }));
+    expect(onSplitModeChange).toHaveBeenCalledWith('keyword');
+
+    rerender(
+      <ScriptEditor
+        {...makeProps({
+          script: makeScript({ content: '开场白\n主持人：大家好\n主持人：今天聊提词器' }),
+          splitMode: 'keyword',
+          splitKeyword: '不存在词',
+          onSplitModeChange,
+        })}
+      />
+    );
+    expect(screen.getByText('拆分词')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '未匹配拆分词' })).toBeDisabled();
+
+    rerender(
+      <ScriptEditor
+        {...makeProps({
+          script: makeScript({ content: '开场白\n主持人：大家好\n主持人：今天聊提词器' }),
+          splitMode: 'keyword',
+          splitKeyword: '主持人：',
+          onSplitModeChange,
+        })}
+      />
+    );
+    expect(screen.getByTestId('split-divider-2')).toHaveTextContent('第 2 篇');
+    expect(screen.getByTestId('split-divider-3')).toHaveTextContent('第 3 篇');
+    expect(screen.getByRole('button', { name: '拆成 3 篇' })).not.toBeDisabled();
+  });
+
+  it('编辑页顶栏展示实时字数、预估时长与自动保存状态', () => {
     render(<ScriptEditor {...makeProps({ script: makeScript({ content: '一二三四五' }) })} />);
     expect(screen.getByText('5字')).toBeInTheDocument();
     expect(screen.getByText('已自动保存')).toBeInTheDocument();
@@ -179,42 +189,104 @@ describe('ScriptEditor', () => {
     expect(screen.getByText('已自动保存')).toBeInTheDocument();
   });
 
-  it('分组行：未分组默认高亮，点选文件夹回调 onFolderChange', () => {
-    const onFolderChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ onFolderChange })} />);
-    // 未分组 chip 高亮
-    expect(screen.getByRole('button', { name: '未分组' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByText('口播'));
-    expect(onFolderChange).toHaveBeenCalledWith('口播');
+  it('底栏粘贴按钮保留原文并对命中规则的内容自动标出删除线与剔除字数', async () => {
+    const rawText = [
+      '来看看广发证券开户福利吧！',
+      '',
+      '注：抖音版本风险提示为：投资有风险，应谨慎至上。',
+      '注：小红书版本风险提示：投资有风险，应谨慎至上。',
+    ].join('\n');
+    const readText = vi.fn().mockResolvedValue(rawText);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText },
+      configurable: true,
+    });
+    render(<ScriptEditor {...makeProps({ script: makeScript({ content: '' }) })} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '粘贴' }));
+    });
+    const bodyEl = screen.getByLabelText('稿件正文') as HTMLTextAreaElement;
+    expect(bodyEl.value).toBe(rawText);
+    expect(screen.getByText('已粘贴 · 2 处已划线屏蔽')).toBeInTheDocument();
+    expect(screen.getByText('12字')).toBeInTheDocument();
+
+    const overlay = screen.getByTestId('editor-masked-overlay');
+    const maskedSpans = overlay.querySelectorAll('[data-masked="true"]');
+    expect(maskedSpans).toHaveLength(2);
+    expect(maskedSpans[0].className).toContain('line-through');
+    expect(maskedSpans[0].textContent).toBe('注：抖音版本风险提示为：投资有风险，应谨慎至上。');
   });
 
-  it('分组行：当前文件夹高亮，点「未分组」回调 null', () => {
-    const onFolderChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ folder: 'vlog', onFolderChange })} />);
-    expect(screen.getByRole('button', { name: 'vlog' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByText('未分组'));
-    expect(onFolderChange).toHaveBeenCalledWith(null);
+  it('开启屏蔽词后命中内容直接在正文上呈现删除线且不计入字数，关闭开关立即取消删除线', () => {
+    const dirtyText = '正文口播内容\n\n注：抖音版本风险提示：投资有风险';
+    const { rerender } = render(
+      <ScriptEditor {...makeProps({ script: makeScript({ content: dirtyText }) })} />
+    );
+    const bodyEl = screen.getByLabelText('稿件正文') as HTMLTextAreaElement;
+    expect(bodyEl.value).toBe(dirtyText);
+    expect(screen.queryByRole('button', { name: '一键清理' })).toBeNull();
+    expect(screen.getByText('6字')).toBeInTheDocument();
+
+    const overlay = screen.getByTestId('editor-masked-overlay');
+    expect(overlay.className).not.toContain('invisible');
+    const masked = overlay.querySelectorAll('[data-masked="true"]');
+    expect(masked).toHaveLength(1);
+    expect(masked[0].className).toContain('line-through');
+
+    rerender(
+      <ScriptEditor
+        {...makeProps({ script: makeScript({ content: dirtyText }), autoCleanOnPaste: false })}
+      />
+    );
+    expect(screen.getByTestId('editor-masked-overlay').className).toContain('invisible');
+    expect(screen.getByText('20字')).toBeInTheDocument();
   });
 
-  it('分组行：内联新建分组，回车提交回调新名称', () => {
-    const onFolderChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ onFolderChange })} />);
-    fireEvent.click(screen.getByLabelText('新建分组'));
-    fireEvent.change(screen.getByLabelText('新分组名'), { target: { value: '带货' } });
-    fireEvent.keyDown(screen.getByLabelText('新分组名'), { key: 'Enter' });
-    expect(onFolderChange).toHaveBeenCalledWith('带货');
-  });
+  it('在屏蔽词规则弹窗新增规则后立即对命中正文加删除线，且不显示常用屏蔽词模块', () => {
+    const onCleanRulesChange = vi.fn();
+    const onAutoCleanOnPasteChange = vi.fn();
+    const dirtyText = '口播主体\n\n风险提示：投资需谨慎';
+    const { rerender } = render(
+      <ScriptEditor
+        {...makeProps({
+          script: makeScript({ content: dirtyText }),
+          cleanRules: ['注：'],
+          autoCleanOnPaste: true,
+          onCleanRulesChange,
+          onAutoCleanOnPasteChange,
+        })}
+      />
+    );
 
-  it('分组行：中文输入法选字的回车（isComposing）不误提交', () => {
-    const onFolderChange = vi.fn();
-    render(<ScriptEditor {...makeProps({ onFolderChange })} />);
-    fireEvent.click(screen.getByLabelText('新建分组'));
-    const input = screen.getByLabelText('新分组名');
-    fireEvent.change(input, { target: { value: '带货' } });
-    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
-    expect(onFolderChange).not.toHaveBeenCalled(); // 值尚未合成，不提交
-    expect(input).toBeInTheDocument(); // 输入框保持打开
-    fireEvent.keyDown(input, { key: 'Enter' }); // 真正的回车才提交
-    expect(onFolderChange).toHaveBeenCalledWith('带货');
+    fireEvent.click(screen.getByLabelText('屏蔽词规则'));
+    expect(screen.queryByText(/常用屏蔽词/)).toBeNull();
+
+    const input = screen.getByLabelText('新增屏蔽词');
+    fireEvent.change(input, { target: { value: '风险提示：' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加' }));
+    expect(onCleanRulesChange).toHaveBeenCalledWith(['注：', '风险提示：']);
+
+    fireEvent.click(screen.getByLabelText('删除规则 注：'));
+    expect(onCleanRulesChange).toHaveBeenCalledWith([]);
+
+    fireEvent.click(screen.getByRole('switch', { name: '开启自动屏蔽' }));
+    expect(onAutoCleanOnPasteChange).toHaveBeenCalledWith(false);
+
+    rerender(
+      <ScriptEditor
+        {...makeProps({
+          script: makeScript({ content: dirtyText }),
+          cleanRules: ['注：', '风险提示：'],
+          autoCleanOnPaste: true,
+          onCleanRulesChange,
+          onAutoCleanOnPasteChange,
+        })}
+      />
+    );
+    fireEvent.click(screen.getByLabelText('关闭屏蔽词规则'));
+    const masked = screen.getByTestId('editor-masked-overlay').querySelectorAll('[data-masked="true"]');
+    expect(masked).toHaveLength(1);
+    expect(masked[0].textContent).toBe('风险提示：投资需谨慎');
+    expect(screen.getByText('4字')).toBeInTheDocument();
   });
 });

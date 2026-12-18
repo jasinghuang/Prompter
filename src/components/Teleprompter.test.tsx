@@ -428,3 +428,36 @@ it('快捷键 R 回到顶部，Esc 返回列表', () => {
   fireEvent.keyDown(window, { code: 'Escape' });
   expect(h.onBack).toHaveBeenCalledTimes(1);
 });
+
+it('开启自动屏蔽时，提词播放页自动跳过命中屏蔽规则的文案；关闭时完整展示', () => {
+  const withNote = { ...script, content: '口播正文\n\n注：抖音风险提示内容' };
+  const { rerender } = render(
+    <Teleprompter
+      script={withNote}
+      settings={{ ...DEFAULT_SETTINGS, cleanRules: ['注：'], autoCleanOnPaste: true }}
+      index={0}
+      onIndexChange={vi.fn()}
+      onChangeSettings={vi.fn()}
+      onBack={vi.fn()}
+      isFilmed={false}
+      onToggleFilmed={vi.fn()}
+    />
+  );
+  const vp = document.querySelector('.teleprompter-touch')!;
+  expect(vp.textContent).toContain('口播正文');
+  expect(vp.textContent).not.toContain('抖音风险提示内容');
+
+  rerender(
+    <Teleprompter
+      script={withNote}
+      settings={{ ...DEFAULT_SETTINGS, cleanRules: ['注：'], autoCleanOnPaste: false }}
+      index={0}
+      onIndexChange={vi.fn()}
+      onChangeSettings={vi.fn()}
+      onBack={vi.fn()}
+      isFilmed={false}
+      onToggleFilmed={vi.fn()}
+    />
+  );
+  expect(vp.textContent).toContain('抖音风险提示内容');
+});

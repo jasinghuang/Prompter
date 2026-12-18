@@ -1,10 +1,11 @@
 import { useMemo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput, MoreHorizontal, Download, Upload } from 'lucide-react';
+import { Plus, FileText, ArrowUp, ArrowDown, Trash2, Star, Folder, FolderPlus, Check, ChevronDown, FolderInput, MoreHorizontal, Download, Upload, Eraser } from 'lucide-react';
 import { Script, ScriptFilter } from '../types';
 import type { ChangeEvent, ReactNode } from 'react';
 import { countReadableChars } from '../lib/tokens';
+import { cleanScriptContent } from '../lib/clean';
 import { parseLibrary, type ParsedLibrary } from '../lib/library';
-import { SwipeableCard } from './SwipeableCard';
+import { ScriptCard } from './ScriptCard';
 import { DropdownMenu } from './DropdownMenu';
 import { Dialog } from './Dialog';
 
@@ -35,6 +36,11 @@ interface Props {
   onExportLibrary?: () => void;
   /** 导入稿件库（合并或覆盖） */
   onImportLibrary?: (data: ParsedLibrary, mode: LibraryImportMode) => void;
+  /** 打开屏蔽词自动清理规则设置 */
+  onOpenCleanRules?: () => void;
+  /** 自动屏蔽规则与开关（卡片字数/预计时长与播放保持一致） */
+  cleanRules?: string[];
+  autoCleanOnPaste?: boolean;
   /** 底部 PWA 安装提示是否可见（用于预留底部留白避免遮挡最后一张卡片） */
   hasInstallPrompt?: boolean;
 }
@@ -62,7 +68,9 @@ function loadSort(): { sort: SortKey; asc: boolean } {
   return { sort: 'date', asc: false };
 }
 
-export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary, hasInstallPrompt = false }: Props) {
+const EMPTY_CLEAN_RULES: string[] = [];
+
+export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary, onOpenCleanRules, cleanRules = EMPTY_CLEAN_RULES, autoCleanOnPaste = false, hasInstallPrompt = false }: Props) {
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
@@ -102,9 +110,13 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
 
   const charCounts = useMemo(() => {
     const map = new Map<string, number>();
-    for (const s of scripts) map.set(s.id, countReadableChars(s.content));
+    const activeMask = autoCleanOnPaste && cleanRules.length > 0;
+    for (const s of scripts) {
+      const effective = activeMask ? cleanScriptContent(s.content, cleanRules).cleaned : s.content;
+      map.set(s.id, countReadableChars(effective));
+    }
     return map;
-  }, [scripts]);
+  }, [scripts, autoCleanOnPaste, cleanRules]);
 
   // 文件夹由稿件数据派生：没有稿件的文件夹自动消失，无需单独管理实体
   const folders = useMemo(
@@ -312,7 +324,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               </button>
             ) : (
               <>
-                {(onImportLibrary || onExportLibrary || onDeleteAll) && (
+                {(onImportLibrary || onExportLibrary || onOpenCleanRules || onDeleteAll) && (
                   <div className="relative">
                     <button
                       type="button"
@@ -331,6 +343,13 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                     </button>
                     {openMenu === 'more' && (
                       <DropdownMenu anchor={moreButtonRef} label="更多操作" align="end" onClose={closeMenu}>
+                        {onOpenCleanRules && (
+                          <ActionMenuItem
+                            icon={<Eraser size={15} />}
+                            label="屏蔽词规则"
+                            onClick={() => { closeMenu(); onOpenCleanRules(); }}
+                          />
+                        )}
                         {onImportLibrary && (
                           <ActionMenuItem
                             icon={<Upload size={15} />}
@@ -346,7 +365,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                             onClick={() => { closeMenu(); onExportLibrary(); }}
                           />
                         )}
-                        {onDeleteAll && (onImportLibrary || onExportLibrary) && (
+                        {onDeleteAll && (onImportLibrary || onExportLibrary || onOpenCleanRules) && (
                           <div role="separator" className="mx-2 my-1.5 h-px bg-white/[0.08]" />
                         )}
                         {onDeleteAll && (
@@ -579,7 +598,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   else cardEls.current.delete(s.id);
                 }}
               >
-                <SwipeableCard
+                <ScriptCard
                   script={s}
                   isFilmed={filmedIds.has(s.id)}
                   charCount={charCounts.get(s.id) ?? 0}

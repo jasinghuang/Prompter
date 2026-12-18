@@ -9,7 +9,9 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { Script, TeleprompterSettings } from '../types';
-import { countReadableChars } from '../lib/tokens';
+import { countReadableChars, isSpokenChar } from '../lib/tokens';
+import { cleanScriptContent } from '../lib/clean';
+import { computeLinePxPerSec, findLineIndexAtFocus, type LineMetric } from '../lib/pacing';
 import { SPEED_MIN, SPEED_MAX } from '../lib/speed';
 import { formatTime } from '../lib/format';
 import { useTimer } from '../hooks/useTimer';
@@ -77,7 +79,15 @@ export function Teleprompter({
     () => typeof window !== 'undefined' && !!window.matchMedia?.('(orientation: landscape)').matches
   );
 
-  const isEmptyScript = script.content.trim().length === 0;
+  const displayContent = useMemo(
+    () =>
+      settings.autoCleanOnPaste && settings.cleanRules.length > 0
+        ? cleanScriptContent(script.content, settings.cleanRules).cleaned
+        : script.content,
+    [script.content, settings.autoCleanOnPaste, settings.cleanRules]
+  );
+
+  const isEmptyScript = displayContent.trim().length === 0;
 
   useEffect(() => {
     const mq = window.matchMedia?.('(orientation: landscape)');
@@ -116,7 +126,7 @@ export function Teleprompter({
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const spansRef = useRef<HTMLElement[]>([]);
-  const linesRef = useRef<{ index: number; center: number }[]>([]);
+  const linesRef = useRef<LineMetric[]>([]);
   const viewportHeightRef = useRef(0);
   const touchStartRef = useRef<{ y: number } | null>(null);
   // 双指捏合：手势快照存 ref（字号变化触发 effect 重挂载时不丢失）+ 轻点抑制冷却 + 反馈胶囊
@@ -129,7 +139,7 @@ export function Teleprompter({
     fontSizeRef.current = settings.fontSize;
   }, [settings.fontSize]);
 
-  const charCount = useMemo(() => countReadableChars(script.content), [script.content]);
+  const charCount = useMemo(() => countReadableChars(displayContent), [displayContent]);
 
   const { elapsedSeconds, start: startTimer, stop: stopTimer, reset: resetTimer } = useTimer();
   const { request, release } = useWakeLock();
@@ -140,15 +150,8 @@ export function Teleprompter({
     const focusY = scrollTop + viewportHeightRef.current * 0.5;
     // Line geometry changes only with layout, so playback needs no per-character DOM reads or React updates.
     const lines = linesRef.current;
-    let low = 0;
-    let high = lines.length;
-    while (low < high) {
-      const middle = (low + high) >>> 1;
-      if (lines[middle].center < focusY) low = middle + 1;
-      else high = middle;
-    }
-    const line = lines[Math.min(low, lines.length - 1)];
-    if (line) activeIndexRef.current = line.index;
+    const idx = findLineIndexAtFocus(lines, focusY);
+    if (idx >= 0) activeIndexRef.current = lines[idx].index;
   }, []);
 
   useLayoutEffect(() => {
@@ -158,10 +161,18 @@ export function Teleprompter({
     const measure = () => {
       viewportHeightRef.current = vp.clientHeight;
       spansRef.current = Array.from(ct.querySelectorAll<HTMLElement>('span[data-idx]'));
-      const lines: { index: number; center: number }[] = [];
+      const lines: LineMetric[] = [];
       for (const span of spansRef.current) {
-        const center = span.offsetTop + span.offsetHeight / 2;
-        if (lines[lines.length - 1]?.center !== center) lines.push({ index: Number(span.dataset.idx), center });
+        const height = span.offsetHeight;
+        const center = span.offsetTop + height / 2;
+        const spoken = isSpokenChar(span.textContent ?? '') ? 1 : 0;
+        const last = lines[lines.length - 1];
+        if (!last || Math.abs(last.center - center) > 2) {
+          lines.push({ index: Number(span.dataset.idx), center, height, spokenChars: spoken });
+        } else {
+          last.spokenChars += spoken;
+          if (height > last.height) last.height = height;
+        }
       }
       linesRef.current = lines;
       const max = Math.max(0, ct.scrollHeight - vp.clientHeight);
@@ -182,12 +193,20 @@ export function Teleprompter({
       return () => ro.disconnect();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script.content, settings.fontSize, settings.letterSpacing, settings.lineHeight, settings.horizontalPadding, widthTick]);
+  }, [displayContent, settings.fontSize, settings.letterSpacing, settings.lineHeight, settings.horizontalPadding, widthTick]);
 
   const pxPerSec =
     charCount > 0 && maxOffset > 0
       ? (maxOffset / charCount) * (settings.scrollSpeed / 60)
       : 0;
+
+  const getPxPerSec = useCallback(
+    (scrollTop: number) => {
+      const focusY = scrollTop + viewportHeightRef.current * 0.5;
+      return computeLinePxPerSec(linesRef.current, focusY, settings.scrollSpeed, pxPerSec);
+    },
+    [settings.scrollSpeed, pxPerSec]
+  );
 
   const getViewport = useCallback(() => viewportRef.current, []);
   const getMaxOffset = useCallback(() => maxOffsetRef.current, []);
@@ -211,6 +230,7 @@ export function Teleprompter({
   const scrollRef = useAutoScroll({
     running: isPlaying,
     pxPerSec,
+    getPxPerSec,
     getViewport,
     getMaxOffset,
     onTick: computeActive,
@@ -528,10 +548,6 @@ export function Teleprompter({
         <div className="absolute left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] top-[calc(4.25rem+var(--safe-top-bar))] z-[60] mx-auto max-h-[50dvh] max-w-3xl overflow-y-auto">{notice}</div>
       )}
 
-      {/* ── 上下暗角渐隐：柔和收束文字边缘，防止顶栏/暂停底栏硬切文字 ── */}
-      <div aria-hidden="true" className="prompter-vignette-top pointer-events-none absolute inset-x-0 top-0 z-10 h-20" />
-      <div aria-hidden="true" className="prompter-vignette-bottom pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28" />
-
       {/* ── 居中精密阅读标线（设置抽屉遮挡时隐藏，避免黄线外露） ── */}
       {!isEmptyScript && !showSettings && (
         <div
@@ -598,7 +614,7 @@ export function Teleprompter({
               paddingBottom: '48vh',
             }}
           >
-            <ScriptText content={script.content} />
+            <ScriptText content={displayContent} />
           </div>
         </div>
       )}

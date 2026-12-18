@@ -11,7 +11,9 @@ import { useSettings } from './store/useSettings';
 import { useFilmed } from './store/useFilmed';
 import { Script, ScriptFilter } from './types';
 import { splitByParagraphs, splitByKeyword } from './lib/split';
+import { resolveIndexAfterEdit } from './lib/editResolve';
 import { downloadLibrary, type ParsedLibrary } from './lib/library';
+import { CleanRulesDialog } from './components/CleanRulesDialog';
 
 type View = 'list' | 'prompter' | 'editor';
 
@@ -61,6 +63,8 @@ export default function App() {
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 底部 PWA 安装提示是否可见（联动列表预留底距）
   const [installPromptVisible, setInstallPromptVisible] = useState(false);
+  // 列表页打开屏蔽词规则弹层
+  const [showCleanRules, setShowCleanRules] = useState(false);
 
   const storageItems = [
     { label: '稿件', ...scriptsPersistence },
@@ -220,7 +224,16 @@ export default function App() {
         onSplitModeChange={(m) => updateSettings({ splitMode: m })}
         splitKeyword={settings.splitKeyword}
         onSplitKeywordChange={(kw) => updateSettings({ splitKeyword: kw })}
+        cleanRules={settings.cleanRules}
+        autoCleanOnPaste={settings.autoCleanOnPaste}
+        onCleanRulesChange={(cleanRules) => updateSettings({ cleanRules })}
+        onAutoCleanOnPasteChange={(autoCleanOnPaste) => updateSettings({ autoCleanOnPaste })}
         onSave={(id, title, content) => {
+          const prev = scripts.find((s) => s.id === id)?.content ?? '';
+          const prevPos = loadPosition(id);
+          if (prevPos > 0 && prev !== content) {
+            savePosition(id, resolveIndexAfterEdit(prev, content, prevPos));
+          }
           updateScript(id, title, content);
         }}
         onBack={() => setView('list')}
@@ -250,7 +263,18 @@ export default function App() {
         onDeleteAll={clearAll}
         onExportLibrary={handleExportLibrary}
         onImportLibrary={handleImportLibrary}
+        onOpenCleanRules={() => setShowCleanRules(true)}
+        cleanRules={settings.cleanRules}
+        autoCleanOnPaste={settings.autoCleanOnPaste}
         hasInstallPrompt={installPromptVisible}
+      />
+      <CleanRulesDialog
+        open={showCleanRules}
+        rules={settings.cleanRules}
+        autoCleanOnPaste={settings.autoCleanOnPaste}
+        onChangeRules={(cleanRules) => updateSettings({ cleanRules })}
+        onChangeAutoClean={(autoCleanOnPaste) => updateSettings({ autoCleanOnPaste })}
+        onClose={() => setShowCleanRules(false)}
       />
       {/* 撤销删除（5.5 秒窗口，底部拇指可达区显示，附带渐消金线提示） */}
       {undoable && (
