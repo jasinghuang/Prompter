@@ -107,45 +107,52 @@ export function segmentScriptContent(content: string, rules: string[]): SegmentR
  * 2. Remaining exact rule phrases are stripped inline.
  * 3. Excess blank lines left behind by removed blocks are collapsed.
  */
-export function cleanScriptContent(content: string, rules: string[]): CleanResult {
+export function cleanScriptContent(content: string, rules: string[], offsets?: number[]): CleanResult {
+  // Build UTF-16 source offsets only when the editor needs a selection.
+  if (offsets) for (let i = 0; i < content.length; i++) offsets.push(i);
   const validRules = getValidRules(rules);
   if (!content || validRules.length === 0) {
     return { cleaned: content, removedCount: 0 };
   }
 
   const normalizedRules = validRules.map(normalizeRuleText);
-  const lines = content.split(/\r?\n/);
-  const keptLines: string[] = [];
   let removedCount = 0;
-
-  for (const line of lines) {
-    const trimmedStart = normalizeRuleText(line.trimStart());
-    const matchesPrefix = trimmedStart.length > 0 && normalizedRules.some((rule) => trimmedStart.startsWith(rule));
-    if (matchesPrefix) {
-      removedCount += 1;
-      continue;
-    }
-    keptLines.push(line);
-  }
-
-  let text = keptLines.join('\n');
-
-  for (const rule of validRules) {
-    const pattern = new RegExp(escapeRegExp(rule).replace(/[：:]/g, '[：:]'), 'g');
-    text = text.replace(pattern, () => {
-      removedCount += 1;
+  let text = content;
+  function strip(pattern: RegExp, remove?: (match: string) => boolean) {
+    const kept: number[] = [];
+    let cursor = 0;
+    text = text.replace(pattern, (match: string, start: number) => {
+      if (remove && !remove(match)) return match;
+      if (remove) removedCount++;
+      if (offsets) {
+        for (; cursor < start; cursor++) kept.push(offsets[cursor]);
+        cursor += match.length;
+      }
       return '';
     });
+    if (offsets && cursor) {
+      for (; cursor < offsets.length; cursor++) kept.push(offsets[cursor]);
+      offsets.length = 0;
+      for (const offset of kept) offsets.push(offset);
+    }
   }
 
-  if (removedCount === 0) {
+  strip(/\r(?=\n)/g);
+  strip(/^[^\n]+(?:\n|$)/gm, (line) => {
+    const normalized = normalizeRuleText(line.trimStart());
+    return normalizedRules.some((rule) => normalized.startsWith(rule));
+  });
+  for (const rule of validRules) {
+    strip(new RegExp(escapeRegExp(rule).replace(/[：:]/g, '[：:]'), 'g'), () => true);
+  }
+
+  if (!removedCount) {
+    if (offsets) for (let i = 0; i < content.length; i++) offsets[i] = i;
     return { cleaned: content, removedCount: 0 };
   }
-
-  const cleaned = text
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/^\n+|\n+$/g, '');
-
+  strip(/[ \t]+(?=\n)/g);
+  strip(/^\n+|\n+$/g);
+  strip(/\n+(?=\n\n)/g);
+  const cleaned = text;
   return { cleaned, removedCount };
 }

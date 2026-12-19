@@ -1,6 +1,6 @@
 // 提词器 Service Worker — 离线缓存
 // 发布内容变更时 bump CACHE 版本号以触发更新与旧缓存清理
-const CACHE = 'prompter-v10';
+const CACHE = 'prompter-v14';
 const SCOPE = '/Prompter/';
 const PRECACHE = [
   SCOPE,
@@ -8,6 +8,7 @@ const PRECACHE = [
   SCOPE + 'manifest.webmanifest',
   SCOPE + 'icon-192.png',
   SCOPE + 'icon-512.png',
+  SCOPE + 'icon-maskable-512.png',
   SCOPE + 'icon-180.png',
   SCOPE + 'icon.svg',
 ];
@@ -29,7 +30,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => /^prompter-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -59,20 +60,21 @@ async function networkFirst(req) {
     }
     return res;
   } catch {
-    const cached = await caches.match(req);
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(req);
     if (cached) return cached;
-    const fallback = await caches.match(SCOPE + 'index.html');
+    const fallback = await cache.match(SCOPE + 'index.html');
     return fallback || Response.error();
   }
 }
 
 async function cacheFirst(req) {
-  const cached = await caches.match(req);
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(req);
   if (cached) return cached;
   try {
     const res = await fetch(req);
     if (res.ok) {
-      const cache = await caches.open(CACHE);
       cache.put(req, res.clone());
     }
     return res;

@@ -94,8 +94,16 @@ export function loadSettings(): Loaded<TeleprompterSettings> {
       return result;
     };
     value.fontSize = number('fontSize', FONT_SIZE_MIN, FONT_SIZE_MAX, 0);
+    // A single saved size applied to both orientations before independent sizing.
+    if (parsed.portraitFontSize !== undefined) {
+      value.portraitFontSize = number('portraitFontSize', FONT_SIZE_MIN, FONT_SIZE_MAX, 0);
+    } else if (parsed.fontSize === value.fontSize) {
+      value.portraitFontSize = value.fontSize;
+    }
+    if (typeof parsed.dark === 'boolean') value.dark = parsed.dark;
+    else if (parsed.dark !== undefined) invalid = true;
     value.letterSpacing = number('letterSpacing', LETTER_SPACING_MIN, LETTER_SPACING_MAX, 2);
-    value.lineHeight = number('lineHeight', LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, 1);
+    value.lineHeight = number('lineHeight', LINE_HEIGHT_MIN, LINE_HEIGHT_MAX, 2);
     value.horizontalPadding = number('horizontalPadding', PADDING_MIN, PADDING_MAX, 0);
     value.scrollSpeed = number('scrollSpeed', SPEED_MIN, SPEED_MAX, 0);
     if (typeof parsed.mirror === 'boolean') value.mirror = parsed.mirror;

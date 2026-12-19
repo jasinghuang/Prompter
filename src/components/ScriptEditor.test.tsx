@@ -70,7 +70,7 @@ describe('ScriptEditor', () => {
     expect(titleEl.className).toContain('focus-visible:outline-none');
     expect(bodyEl.className).toContain('border-0');
     expect(bodyEl.className).toContain('focus-visible:outline-none');
-    expect(bodyEl.className).toContain('text-white');
+    expect(bodyEl.className).toContain('text-ink');
   });
 
   it('底栏粘贴按钮读取剪贴板内容并写入正文', async () => {
@@ -124,7 +124,7 @@ describe('ScriptEditor', () => {
     const confirmBtn = screen.getByRole('button', { name: '拆成 3 篇' });
     expect(confirmBtn).not.toBeDisabled();
     fireEvent.click(confirmBtn);
-    expect(onSplit).toHaveBeenCalledWith(text, { keepOriginal: false });
+    expect(onSplit).toHaveBeenCalledWith(text, { keepOriginal: true });
   });
 
   it('原位拆分预览：点左侧 × 退出预览回到正文编辑', () => {
@@ -288,5 +288,43 @@ describe('ScriptEditor', () => {
     expect(masked).toHaveLength(1);
     expect(masked[0].textContent).toBe('风险提示：投资需谨慎');
     expect(screen.getByText('4字')).toBeInTheDocument();
+  });
+});
+
+describe('拆分中的屏蔽预览', () => {
+  const content = '开场（停顿）继续\n注：切到远景\n\n主持人：你好\n注:结束';
+  const script = makeScript({ content });
+  const props = makeProps({ script, cleanRules: ['注：', '（停顿）'] });
+
+  it.each([
+    ['paragraph', ''],
+    ['keyword', '主持人：'],
+    ['keyword', '不存在的关键词'],
+    ['keyword', ''],
+  ] as const)('模式 %s（%s）沿用原稿的删除线，切换屏蔽后即时重绘', (splitMode, splitKeyword) => {
+    const mode = { splitMode, splitKeyword };
+    const { rerender } = render(<ScriptEditor {...props} {...mode} />);
+    enterSplitPreview();
+    const preview = screen.getByTestId('inline-split-preview');
+    const masked = () => [...preview.querySelectorAll('[data-masked]')];
+    expect(masked().map((node) => node.textContent)).toEqual(['（停顿）', '注：切到远景', '注:结束']);
+    masked().forEach((node) => expect(node).toHaveClass('line-through'));
+    rerender(<ScriptEditor {...props} {...mode} autoCleanOnPaste={false} />);
+    expect(masked()).toHaveLength(0);
+    expect(preview).toHaveTextContent('开场（停顿）继续');
+    fireEvent.click(screen.getByLabelText('退出拆分预览'));
+    expect(screen.getByLabelText('稿件正文')).toHaveValue(content);
+  });
+
+  it('拆分词和屏蔽词重合时保留高亮与整行删除线，提交时原文不变', () => {
+    const onSplit = vi.fn();
+    render(<ScriptEditor {...props} splitMode="keyword" splitKeyword="主持人：" cleanRules={['主持人：']} onSplit={onSplit} />);
+    enterSplitPreview();
+    const preview = screen.getByTestId('inline-split-preview');
+    const keyword = within(preview).getByText('主持人：');
+    expect(keyword).toHaveClass('bg-accent-muted');
+    expect(keyword.closest('[data-masked]')).toHaveTextContent('主持人：你好');
+    fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
+    expect(onSplit).toHaveBeenCalledWith(content, { keepOriginal: true });
   });
 });

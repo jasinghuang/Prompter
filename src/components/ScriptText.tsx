@@ -1,27 +1,30 @@
 import { memo, useMemo } from 'react';
+import { cueStarts } from '../lib/cues';
 import { tokenize } from '../lib/tokens';
 
 interface Props {
   content: string;
 }
 
-/**
- * 提词器文本渲染：逐字渲染为 span，全部白色。
- * 每个字挂 data-idx 供 Teleprompter 做滚动定位。
- */
 export const ScriptText = memo(function ScriptText({ content }: Props) {
   const tokens = useMemo(() => tokenize(content), [content]);
-
+  const starts = cueStarts(content);
+  if (starts[0] !== 0) starts.unshift(0);
   return (
     <div>
-      {tokens.map((t) => {
-        if (t.char === '\n') return <br key={t.id} />;
-        return (
-          <span key={t.id} data-idx={t.id} className="word">
-            {t.char}
-          </span>
-        );
-      })}
+      {starts.map((start, i) => (
+        <div className="cue" key={start}>
+          {tokens.slice(start, starts[i + 1]).map(({ id, char }) =>
+            char === '\n' || char === '／' ? (
+              <br key={id} />
+            ) : (
+              <span key={id} data-idx={id} className="word">
+                {char}
+              </span>
+            ),
+          )}
+        </div>
+      ))}
     </div>
   );
 });

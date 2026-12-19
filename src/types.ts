@@ -19,11 +19,13 @@ export type SplitMode = 'paragraph' | 'keyword';
 
 export interface TeleprompterSettings {
   fontSize: number;
+  portraitFontSize: number;
+  dark: boolean;
   letterSpacing: number;
   lineHeight: number;
   scrollSpeed: number;
   mirror: boolean;
-  /** 阅读区左右内边距（百分比），默认 8 */
+  /** 阅读区左右内边距（百分比） */
   horizontalPadding: number;
   /** 文本对齐，默认 left */
   textAlign: TextAlign;
@@ -37,13 +39,20 @@ export interface TeleprompterSettings {
   autoCleanOnPaste: boolean;
 }
 
+// Derive both defaults together so the first launch orientation does not affect them.
+const shortEdge = Math.min(window.innerWidth, window.innerHeight);
+const longEdge = Math.max(window.innerWidth, window.innerHeight);
+const evenSize = (size: number) => Math.max(24, Math.floor(size / 2) * 2);
+
 export const DEFAULT_SETTINGS: TeleprompterSettings = {
-  fontSize: 64,
-  letterSpacing: 0.05,
-  lineHeight: 1.6,
+  fontSize: evenSize(Math.min(longEdge / 15.5, shortEdge / 6.55, 60)),
+  portraitFontSize: evenSize(Math.min(shortEdge / 11.8, 38)),
+  dark: false,
+  letterSpacing: 0.02,
+  lineHeight: 1.35,
   scrollSpeed: 160,
   mirror: false,
-  horizontalPadding: 8,
+  horizontalPadding: 10,
   textAlign: 'left',
   splitMode: 'paragraph',
   splitKeyword: '',

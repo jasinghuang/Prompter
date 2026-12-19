@@ -10,6 +10,7 @@ interface Options {
   getMaxOffset: () => number;
   onTick: (scrollTop: number) => void;
   onReachEnd: () => void;
+  getTailMs?: () => number;
 }
 
 const SMOOTH_TAU_MS = 180;
@@ -18,13 +19,15 @@ const SMOOTH_TAU_MS = 180;
  * 自动滚动：用 requestAnimationFrame 更新 viewport.scrollTop，
  * 走浏览器原生滚动通道，与手动拖拽共享同一 scrollTop，无缝切换。
  */
-export function useAutoScroll({ running, pxPerSec, getPxPerSec, getViewport, getMaxOffset, onTick, onReachEnd }: Options) {
+export function useAutoScroll({ running, pxPerSec, getPxPerSec, getViewport, getMaxOffset, onTick, onReachEnd, getTailMs }: Options) {
   const onTickRef = useRef(onTick);
   onTickRef.current = onTick;
   const onReachEndRef = useRef(onReachEnd);
   onReachEndRef.current = onReachEnd;
   const getPxPerSecRef = useRef(getPxPerSec);
   getPxPerSecRef.current = getPxPerSec;
+  const tailRef = useRef(getTailMs);
+  tailRef.current = getTailMs;
   const scrollRef = useRef(0);
 
   useEffect(() => {
@@ -32,14 +35,14 @@ export function useAutoScroll({ running, pxPerSec, getPxPerSec, getViewport, get
 
     let last = performance.now();
     let id = 0;
-    let ended = false;
+    let tail = 0;
     let currentSpeed = getPxPerSecRef.current ? getPxPerSecRef.current(scrollRef.current) : pxPerSec;
 
     const tick = (now: number) => {
       const vp = getViewport();
       if (vp) {
         // Resuming a throttled/background tab must not skip a large portion of the script.
-        const delta = Math.min(now - last, 64);
+        const delta = Math.max(0, Math.min(now - last, 64));
         last = now;
         const max = getMaxOffset();
         const targetSpeed = getPxPerSecRef.current ? getPxPerSecRef.current(scrollRef.current) : pxPerSec;
@@ -50,19 +53,17 @@ export function useAutoScroll({ running, pxPerSec, getPxPerSec, getViewport, get
           currentSpeed = targetSpeed;
         }
         const next = scrollRef.current + (currentSpeed * delta) / 1000;
+        const offset = Math.min(next, max);
+        vp.scrollTop = offset;
+        scrollRef.current = offset;
+        onTickRef.current(offset);
         if (next >= max) {
-          vp.scrollTop = max;
-          scrollRef.current = max;
-          onTickRef.current(max);
-          if (!ended) {
-            ended = true;
+          tail += delta;
+          if (tail >= (tailRef.current?.() ?? 0)) {
             onReachEndRef.current();
+            return;
           }
-          return;
-        }
-        vp.scrollTop = next;
-        scrollRef.current = next;
-        onTickRef.current(next);
+        } else tail = 0;
       }
       id = requestAnimationFrame(tick);
     };

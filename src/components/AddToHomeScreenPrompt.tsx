@@ -50,7 +50,7 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
   const isIOS = detectIOS();
 
   return (
-    <div className="toast-in-bottom surface-dock glass-surface fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[90] flex w-[92vw] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-white/[0.1] p-4">
+    <div className="toast-in-bottom surface-dock glass-surface fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[90] flex w-[92vw] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-ink/[0.1] p-4">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-dim">
         <Share size={18} className="text-accent" />
       </div>
@@ -70,7 +70,7 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
         type="button"
         onClick={dismiss}
         aria-label="关闭"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.94]"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.94]"
       >
         <X size={16} />
       </button>

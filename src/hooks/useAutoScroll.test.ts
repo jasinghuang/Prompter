@@ -115,3 +115,16 @@ it('后台恢复的大帧间隔不跳过稿件或直接读完', () => {
   expect(vp.scrollTop).toBeLessThan(10);
   expect(onReachEnd).not.toHaveBeenCalled();
 });
+
+it('仅有一行的短稿也会停留到读完，且只结束一次', () => {
+  const vp = makeViewport();
+  const onReachEnd = vi.fn();
+  renderHook(() => useAutoScroll({
+    running: true, pxPerSec: 20, getViewport: () => vp, getMaxOffset: () => 0,
+    getTailMs: () => 1000, onTick: vi.fn(), onReachEnd,
+  }));
+  tickFrames(19, 50);
+  expect(onReachEnd).not.toHaveBeenCalled();
+  tickFrames(10, 50);
+  expect(onReachEnd).toHaveBeenCalledTimes(1);
+});

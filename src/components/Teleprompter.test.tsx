@@ -51,7 +51,7 @@ describe('Teleprompter 读完行为', () => {
     const h = renderTel();
     act(() => reachEnd!());
     expect(h.onBack).not.toHaveBeenCalled();
-    expect(screen.getByText('已读完，点击回到开头重新开始')).toBeInTheDocument();
+    expect(screen.getByText('重读')).toBeInTheDocument();
   });
 
   it('顶栏圆形「标记已拍摄」按钮：点击回调并弹 toast', () => {
@@ -61,7 +61,7 @@ describe('Teleprompter 读完行为', () => {
     expect(screen.getByText('已标记拍摄 ✓')).toBeInTheDocument();
   });
 
-  it('左胶囊含「前置镜子」按钮，点击弹出镜子弹窗', async () => {
+  it('竖屏底栏含「前置镜子」按钮，点击弹出镜子弹窗', async () => {
     renderTel();
     fireEvent.click(screen.getByLabelText('前置镜子'));
     // jsdom 无 mediaDevices → 弹窗显示对应的错误态（真实链路见 CameraMirror.test 的 mock 用例）
@@ -70,7 +70,7 @@ describe('Teleprompter 读完行为', () => {
     expect(screen.queryByLabelText('关闭镜子')).toBeNull();
   });
 
-  it('横屏：镜子入口移至右下大圆钮，顶栏左胶囊瘦身为「返回｜时间｜已拍」', async () => {
+  it('横屏镜子入口在顶栏', async () => {
     vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
       matches: query === '(orientation: landscape)',
       media: query,
@@ -80,7 +80,7 @@ describe('Teleprompter 读完行为', () => {
     try {
       renderTel();
       const fab = screen.getByLabelText('前置镜子');
-      expect(fab.className).toContain('h-14'); // 56px 大圆钮而非顶栏 34px 格
+      expect(fab.closest('header')).not.toBeNull();
       expect(screen.getByLabelText('返回')).toBeInTheDocument();
       expect(screen.getByLabelText('设置')).toBeInTheDocument();
       // 开镜流程与竖屏入口一致
@@ -93,24 +93,17 @@ describe('Teleprompter 读完行为', () => {
     }
   });
 
-  it('暂停时计时旁为双竖线暂停图标，播放中右上角设置按钮自动隐藏', () => {
+  it('计时只读，播放时隐藏并禁用工具，轻点恢复', () => {
     renderTel();
-    // 暂停态：时间格（点击回顶）内是 CirclePause 图标
-    const timeCell = screen.getByLabelText('回到顶部');
-    expect(timeCell.querySelector('svg')).not.toBeNull();
-    // 轻点屏幕开始播放（viewport 的 pointer 切换）
+    expect(screen.getByLabelText('已用时间').tagName).toBe('TIME');
     const vp = document.querySelector('.teleprompter-touch')!;
-    fireEvent.pointerDown(vp, { clientY: 100 });
-    fireEvent.pointerUp(vp, { clientY: 100 });
-    // 播放中：时间格切换为 play 图标 + 右上角操作胶囊淡出且不可点
-    expect(screen.getByLabelText('回到顶部').querySelector('svg')).not.toBeNull();
-    const settingsWrap = screen.getByLabelText('设置').parentElement!; // 设置按钮直接位于自动隐藏容器内
-    expect(settingsWrap.className).toContain('opacity-0');
-    expect(settingsWrap.className).toContain('pointer-events-none');
-    // 再轻点暂停 → 胶囊恢复
-    fireEvent.pointerDown(vp, { clientY: 100 });
-    fireEvent.pointerUp(vp, { clientY: 100 });
-    expect(screen.getByLabelText('设置').parentElement!.className).not.toContain('opacity-0');
+    const header = screen.getByLabelText('设置').closest('header');
+    for (const playing of [true, false]) {
+      fireEvent.pointerDown(vp, { clientY: 100 });
+      fireEvent.pointerUp(vp, { clientY: 100 });
+      expect(header?.hasAttribute('inert')).toBe(playing);
+      expect(vp).toHaveAccessibleName(playing ? '暂停提词' : '开始提词');
+    }
   });
 
   it('手动返回仅调用 onBack', () => {
@@ -150,20 +143,20 @@ describe('Teleprompter 回到顶部（点击顶栏时间，对齐 iOS）', () =>
     const vp = viewport();
     setScroll(vp, { contentHeight: 1000, clientHeight: 500, scrollTop: 500 });
     act(() => reachEnd!());
-    expect(screen.getByText('已读完，点击回到开头重新开始')).toBeInTheDocument();
+    expect(screen.getByText('重读')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('回到顶部'));
     expect(vp.scrollTop).toBe(0);
     act(() => { fireEvent.scroll(vp); });
-    expect(screen.queryByText('已读完，点击回到开头重新开始')).toBeNull();
+    expect(screen.queryByText('重读')).toBeNull();
   });
 
   it('未读完时（仅滚到底、暂停）不显示提示条', () => {
     renderTel();
     setScroll(viewport(), { contentHeight: 1000, clientHeight: 500, scrollTop: 500 });
-    expect(screen.queryByText('已读完，点击回到开头重新开始')).toBeNull();
+    expect(screen.queryByText('重读')).toBeNull();
   });
 
-  it('点击时间回顶：计时归零并暂停', () => {
+  it('点击独立回顶按钮：计时归零并暂停', () => {
     const h = renderTel();
     const vp = viewport();
     setScroll(vp, { contentHeight: 1000, clientHeight: 500, scrollTop: 500 });
@@ -175,7 +168,7 @@ describe('Teleprompter 回到顶部（点击顶栏时间，对齐 iOS）', () =>
     fireEvent.click(screen.getByLabelText('回到顶部'));
     expect(vp.scrollTop).toBe(0);
     // 播放被暂停（再轻点恢复播放；归零由 resetTimer 单元行为保证）
-    expect(screen.getByLabelText('设置').parentElement!.className).not.toContain('opacity-0');
+    expect(screen.getByLabelText('设置').closest('header')).not.toHaveAttribute('inert');
     expect(h.onBack).not.toHaveBeenCalled();
   });
 });
@@ -189,27 +182,27 @@ describe('Teleprompter 双指捏合调字号', () => {
   const t = (id: number, x: number, y: number) => ({ identifier: id, clientX: x, clientY: y });
 
   it('两指张开放大字号（钳制在上限）', () => {
-    const h = renderTel(); // 默认字号 64
+    const h = renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 }); // 初始字号 64
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] }); // 间距 40
       fireEvent.touchMove(vp, { touches: [t(1, 300, 200), t(2, 380, 200)] }); // 间距 80 → 64×2=128 → clamp 120
     });
-    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ fontSize: 120 });
+    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ portraitFontSize: 120 });
   });
 
   it('两指收拢缩小字号', () => {
-    const h = renderTel();
+    const h = renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] });
       fireEvent.touchMove(vp, { touches: [t(1, 300, 200), t(2, 320, 200)] }); // 间距 20 → 64×0.5=32
     });
-    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ fontSize: 32 });
+    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ portraitFontSize: 32 });
   });
 
   it('两指间距变化不足 12px 时不调整字号（轻点误判防护）', () => {
-    const h = renderTel();
+    const h = renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] }); // 间距 40
@@ -219,12 +212,12 @@ describe('Teleprompter 双指捏合调字号', () => {
     act(() => {
       fireEvent.touchMove(vp, { touches: [t(1, 300, 200), t(2, 360, 200)] }); // 变化 20px → 生效
     });
-    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ fontSize: 96 }); // 64 × 60/40
+    expect(h.onChangeSettings).toHaveBeenLastCalledWith({ portraitFontSize: 96 }); // 64 × 60/40
   });
 
   it('捏合中显示字号反馈胶囊，松手 0.6s 后消失', () => {
     vi.useFakeTimers();
-    renderTel();
+    renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] });
@@ -241,7 +234,7 @@ describe('Teleprompter 双指捏合调字号', () => {
   });
 
   it('捏合结束不切换播放状态', () => {
-    renderTel();
+    renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] });
@@ -251,7 +244,7 @@ describe('Teleprompter 双指捏合调字号', () => {
   });
 
   it('一指抬起后剩余手指拖动不再调整字号', () => {
-    const h = renderTel();
+    const h = renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.touchStart(vp, { touches: [t(1, 300, 200), t(2, 340, 200)] });
@@ -264,7 +257,7 @@ describe('Teleprompter 双指捏合调字号', () => {
   it('捏合过程连续移动持续生效（字号变化不中断手势）', () => {
     // Harness：onChangeSettings 真实更新 settings prop，字号变化触发 effect 重挂载
     function Harness() {
-      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
+      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
       return (
         <Teleprompter
           script={script}
@@ -294,7 +287,7 @@ describe('Teleprompter 双指捏合调字号', () => {
   it('真实设置更新下捏合胶囊在松手 0.6s 后消失', () => {
     vi.useFakeTimers();
     function Harness() {
-      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
+      const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
       return (
         <Teleprompter
           script={script}
@@ -324,13 +317,13 @@ describe('Teleprompter 双指捏合调字号', () => {
   });
 
   it('单指轻点仍可切换播放', () => {
-    renderTel();
+    renderTel({ ...DEFAULT_SETTINGS, portraitFontSize: 64 });
     const vp = viewport();
     act(() => {
       fireEvent.pointerDown(vp, { pointerId: 1, clientX: 200, clientY: 100 });
       fireEvent.pointerUp(vp, { pointerId: 1, clientX: 200, clientY: 100 });
     });
-    expect(screen.getByLabelText('回到顶部')).toBeInTheDocument(); // 已开始播放
+    expect(screen.getByLabelText('暂停提词')).toBeInTheDocument();
   });
 });
 
@@ -360,7 +353,7 @@ it('控件上的空格保留原生键盘操作，不切换提词播放', () => {
   let calls = vi.mocked(useAutoScroll).mock.calls;
   expect(calls[calls.length - 1][0].running).toBe(false);
   fireEvent.click(screen.getByLabelText('设置'));
-  fireEvent.keyDown(screen.getByRole('switch'), { code: 'Space' });
+  fireEvent.keyDown(screen.getByRole('switch', { name: '镜像翻转' }), { code: 'Space' });
   calls = vi.mocked(useAutoScroll).mock.calls;
   expect(calls[calls.length - 1][0].running).toBe(false);
 });
@@ -383,10 +376,10 @@ it('设置打开时隐藏阅读标线与底部控制条，关闭后恢复', () =
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
   fireEvent.click(screen.getByLabelText('设置'));
   expect(document.querySelector('[data-reading-guides]')).toBeNull();
-  expect(document.querySelector('.glass-bar')!.className).toContain('pointer-events-none');
+  expect(document.querySelector('.deck .transport')!.className).toContain('pointer-events-none');
   fireEvent.click(screen.getByLabelText('关闭设置'));
   expect(document.querySelector('[data-reading-guides]')).not.toBeNull();
-  expect(document.querySelector('.glass-bar')!.className).not.toContain('pointer-events-none');
+  expect(document.querySelector('.deck .transport')!.className).not.toContain('pointer-events-none');
 });
 
 it('空稿件进入提词器展示空态引导且不渲染开始提词/倒计时按钮', () => {
@@ -412,7 +405,7 @@ it('空稿件进入提词器展示空态引导且不渲染开始提词/倒计时
 
 it('轻点屏幕直接开始滚动（无开始提词按钮与 3 秒倒计时）', () => {
   renderTel();
-  expect(screen.queryByRole('button', { name: /开始提词/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '开始提词' })).toHaveClass('teleprompter-touch');
   expect(screen.queryByText('3s')).toBeNull();
   const vp = document.querySelector('.teleprompter-touch')!;
   fireEvent.pointerDown(vp, { clientY: 100 });

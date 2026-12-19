@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * 墙钟计时器。start 起算、stop 停（不清零）、reset 停表并归零（回到顶部=新一条开拍）。
  * elapsedSeconds 每秒更新一次（向下取整显示用）。
  */
-export function useTimer() {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+export function useTimer(initialSeconds = 0) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(initialSeconds);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clear = useCallback(() => {

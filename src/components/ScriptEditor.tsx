@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, ClipboardPaste, Eraser, Folder, Plus, Scissors, X } from 'lucide-react';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronLeft, ClipboardPaste, Eraser, Folder, Plus, Scissors, X } from 'lucide-react';
 import { DEFAULT_SETTINGS, Script, SplitMode } from '../types';
 import { countReadableChars } from '../lib/tokens';
 import { estimateDurationSeconds } from '../lib/speed';
 import { formatTime } from '../lib/format';
 import { splitByKeyword, splitByParagraphs } from '../lib/split';
-import { cleanScriptContent, segmentScriptContent } from '../lib/clean';
+import { cleanScriptContent, segmentScriptContent, type CleanSegment } from '../lib/clean';
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
 import { Dialog } from './Dialog';
 import { CleanRulesDialog } from './CleanRulesDialog';
@@ -22,6 +22,8 @@ const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
 interface Props {
   script: Script;
   notice?: ReactNode;
+  selection?: { start: number; end: number } | null;
+  onList?: () => void;
   /** 当前滚动语速（字/分），用于实时估算口播时长 */
   speed?: number;
   /** 当前稿件所在文件夹（undefined = 未分组） */
@@ -46,11 +48,27 @@ interface Props {
 }
 
 const BODY_EDITOR_TYPO =
-  'col-start-1 row-start-1 w-full whitespace-pre-wrap break-words border-0 bg-transparent p-0 text-[1.0625rem] leading-[1.85]';
+  'col-start-1 row-start-1 w-full whitespace-pre-wrap break-words border-0 bg-transparent p-0 editor-copy';
+
+function MarkedText({ segments, highlightLength = 0 }: { segments: CleanSegment[]; highlightLength?: number }) {
+  let offset = 0;
+  return segments.map(({ text, masked }, i) => {
+    const prefix = Math.max(0, highlightLength - offset);
+    offset += text.length;
+    return (
+      <span key={i} data-masked={masked || undefined}
+        className={masked ? 'text-text-muted line-through decoration-text-muted/85 decoration-[1.5px]' : undefined}>
+        {prefix > 0 && <span className="rounded bg-accent-muted font-medium text-accent">{text.slice(0, prefix)}</span>}
+        {text.slice(prefix)}
+      </span>
+    );
+  });
+}
 
 export function ScriptEditor({
   script,
   notice,
+  selection, onList,
   speed = DEFAULT_SETTINGS.scrollSpeed,
   folder,
   folders,
@@ -70,6 +88,7 @@ export function ScriptEditor({
   const [title, setTitle] = useState(script.title);
   const [content, setContent] = useState(script.content);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const [keepOriginal, setKeepOriginal] = useState(true);
   const [splitPreview, setSplitPreview] = useState(false);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
@@ -77,16 +96,39 @@ export function ScriptEditor({
   const [newFolderName, setNewFolderName] = useState('');
   const [editorToast, setEditorToast] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const paperRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const keywordInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [title, splitPreview]);
+  useLayoutEffect(() => {
+    const resizeTitle = () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resizeTitle();
+    window.addEventListener('resize', resizeTitle);
+    return () => window.removeEventListener('resize', resizeTitle);
+  }, [title]);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    const paper = paperRef.current;
+    if (!selection || !el || !paper) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(selection.start, selection.end);
+    // Measure a prefix in the same grid as the textarea, independent of the full draft height.
+    const marker = document.createElement('div');
+    marker.className = BODY_EDITOR_TYPO;
+    marker.style.cssText = 'position:absolute;top:0;visibility:hidden';
+    marker.textContent = el.value.slice(0, selection.start) + '|';
+    el.parentElement!.appendChild(marker);
+    const y = marker.getBoundingClientRect().bottom;
+    marker.remove();
+    paper.scrollTop += y - paper.getBoundingClientRect().top - paper.clientHeight * 0.4;
+  }, [selection]);
 
   useEffect(() => {
     if (splitPreview && splitMode === 'keyword') {
@@ -228,6 +270,16 @@ export function ScriptEditor({
   const splitCount = splitSegments.length;
   const splitDisabled = splitCount < 2;
 
+  // Each new script has its own line starts, which affect prefix-based masking.
+  const previewParts = useMemo(() => {
+    if (!splitPreview || !content.trim()) return [];
+    if (splitDisabled) return [{ segments: maskedInfo.segments, highlightLength: 0 }];
+    return splitSegments.map((part) => ({
+      segments: segmentScriptContent(part, activeCleanRules).segments,
+      highlightLength: splitMode === 'keyword' && part.startsWith(splitKeyword) ? splitKeyword.length : 0,
+    }));
+  }, [splitPreview, content, splitDisabled, maskedInfo, splitSegments, activeCleanRules, splitMode, splitKeyword]);
+
   const splitActionLabel = !splitDisabled
     ? `拆成 ${splitCount} 篇`
     : splitMode === 'keyword'
@@ -239,79 +291,23 @@ export function ScriptEditor({
   const isBlankDraft = title.trim().length === 0 && content.trim().length === 0;
 
   return (
-    <div className="view-enter flex min-h-[100dvh] flex-col bg-canvas text-text-primary">
-      {/* Minimal Top Bar: left subtle status · right rule icon + pill "完成" */}
-      <header
-        className="sticky top-0 z-30 bg-canvas"
-        style={{
-          paddingLeft: 'calc(1.25rem + env(safe-area-inset-left))',
-          paddingRight: 'calc(1.25rem + env(safe-area-inset-right))',
-          paddingTop: 'var(--safe-top-bar)',
-          paddingBottom: '0.75rem',
-        }}
-      >
-        <div className="mx-auto flex w-full max-w-[42rem] items-center justify-between gap-2">
-          <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-1.5 truncate text-xs text-text-muted">
-            {isBlankDraft ? (
-              <span>新建稿件</span>
-            ) : (
-              <>
-                <span className="tabular-nums text-secondary">{charCount}字</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums text-accent">约{estimatedDuration}</span>
-              </>
-            )}
-            <span aria-hidden="true">·</span>
-            {saveState === 'saving' ? (
-              <span className="inline-flex items-center gap-1">
-                <span className="playing-pulse h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-                保存中…
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                <Check size={12} className="text-green-400" aria-hidden="true" />
-                已自动保存
-              </span>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onCleanRulesChange && (
-              <button
-                type="button"
-                onClick={() => setRulesModalOpen(true)}
-                aria-label="屏蔽词规则"
-                title="屏蔽词自动清理规则"
-                className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-white active:scale-[0.94]"
-              >
-                <Eraser size={17} />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleBack}
-              title="返回"
-              aria-label="返回"
-              className="flex h-11 shrink-0 items-center justify-center rounded-full bg-text-primary px-5 text-sm font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-white active:scale-[0.95]"
-            >
-              完成
-            </button>
-          </div>
+    <div className="view-enter editor">
+      <header className="appbar">
+        <button className="back" onClick={() => { onSave(script.id, title, content); (onList ?? onBack)(); }}>
+          <ChevronLeft/>稿件
+        </button>
+        <div className="meta" role="status" aria-live="polite">
+          {isBlankDraft ? <span>新建稿件</span> : <><span>{charCount}字</span><i/><time>约{estimatedDuration}</time></>}
+          <span className="save">{saveState === 'saving' ? '保存中…' : '已自动保存'}</span>
+        </div>
+        <div className="row">
+          {onCleanRulesChange && <button className="icon" onClick={() => setRulesModalOpen(true)} aria-label="屏蔽词规则">
+            <Eraser/>
+          </button>}
+          <button className="donebtn" onClick={handleBack} title="返回">完成</button>
         </div>
       </header>
-
-      {/* Clean Frameless Writing Surface / In-Place Split Preview */}
-      <main
-        className={`mx-auto flex w-full max-w-[42rem] flex-1 flex-col pt-3 ${
-          splitPreview && splitMode === 'keyword'
-            ? 'pb-[calc(10.5rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]'
-        }`}
-        style={{
-          paddingLeft: 'calc(1.25rem + env(safe-area-inset-left))',
-          paddingRight: 'calc(1.25rem + env(safe-area-inset-right))',
-        }}
-      >
+      <main className="paper" ref={paperRef}>
         {notice && <div className="mb-4">{notice}</div>}
 
         <textarea
@@ -334,71 +330,43 @@ export function ScriptEditor({
         {splitPreview ? (
           <div
             data-testid="inline-split-preview"
-            className="mt-4 flex-1 text-[1.0625rem] leading-[1.85] text-white"
+            className="mt-2 flex-1 editor-copy text-ink"
           >
-            {!splitDisabled ? (
-              splitSegments.map((seg, idx) => {
-                const highlightKw =
-                  splitMode === 'keyword' && splitKeyword && seg.startsWith(splitKeyword);
-                return (
-                  <div key={idx}>
-                    {idx > 0 && (
-                      <div
-                        data-testid={`split-divider-${idx + 1}`}
-                        className="my-5 flex select-none items-center gap-3"
-                      >
-                        <div className="h-px flex-1 border-t border-dashed border-accent/60" />
-                        <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium tracking-wide text-accent">
-                          <Scissors size={12} aria-hidden="true" />
-                          第 {idx + 1} 篇
-                        </span>
-                        <div className="h-px flex-1 border-t border-dashed border-accent/60" />
-                      </div>
-                    )}
-                    <p className="whitespace-pre-wrap break-words">
-                      {highlightKw ? (
-                        <>
-                          <span className="rounded bg-accent-muted px-1 py-0.5 font-medium text-accent">
-                            {splitKeyword}
-                          </span>
-                          {seg.slice(splitKeyword.length)}
-                        </>
-                      ) : (
-                        seg
-                      )}
-                    </p>
-                  </div>
-                );
-              })
-            ) : content.trim() ? (
-              <p className="whitespace-pre-wrap break-words text-white/85">{content}</p>
+            <label className="flex min-h-11 items-center gap-2 text-sm text-secondary">
+              <input type="checkbox" className="size-4 accent-accent" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)}/>
+              保留原稿
+            </label>
+            {previewParts.length ? (
+              previewParts.map((part, idx) => (
+                <div key={idx}>
+                  {idx > 0 && (
+                    <div data-testid={`split-divider-${idx + 1}`} className="my-5 flex select-none items-center gap-3">
+                      <div className="h-px flex-1 border-t border-dashed border-accent/60" />
+                      <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium tracking-wide text-accent">
+                        <Scissors size={12} aria-hidden="true" />
+                        第 {idx + 1} 篇
+                      </span>
+                      <div className="h-px flex-1 border-t border-dashed border-accent/60" />
+                    </div>
+                  )}
+                  <p className="whitespace-pre-wrap break-words">
+                    <MarkedText {...part} />
+                  </p>
+                </div>
+              ))
             ) : (
               <p className="text-text-muted">正文暂无内容，返回输入稿件后再拆分</p>
             )}
           </div>
         ) : (
-          <div className="relative mt-4 grid min-h-[55dvh] flex-1">
+          <div className="relative mt-2 grid min-h-[55dvh] flex-1 shrink-0">
             {/* Mirror layer stacked in the same grid cell: auto-grows height and renders inline strikethrough for masked spans */}
             <div
               data-testid="editor-masked-overlay"
               aria-hidden="true"
               className={`${BODY_EDITOR_TYPO} pointer-events-none min-h-[55dvh] select-none ${hasMasked ? '' : 'invisible'}`}
             >
-              {maskedInfo.segments.map((seg, idx) =>
-                seg.masked ? (
-                  <span
-                    key={idx}
-                    data-masked="true"
-                    className="text-text-muted/55 line-through decoration-text-muted/85 decoration-[1.5px]"
-                  >
-                    {seg.text}
-                  </span>
-                ) : (
-                  <span key={idx} className="text-white">
-                    {seg.text}
-                  </span>
-                )
-              )}
+              <MarkedText segments={maskedInfo.segments} />
               {content.endsWith('\n') ? '\u200b' : null}
             </div>
             <textarea
@@ -410,7 +378,7 @@ export function ScriptEditor({
               className={`${BODY_EDITOR_TYPO} h-full min-h-[55dvh] resize-none overflow-hidden outline-none focus:outline-none focus-visible:outline-none ${
                 hasMasked
                   ? 'text-transparent caret-accent selection:bg-accent/30 selection:text-transparent'
-                  : 'text-white'
+                  : 'text-ink'
               }`}
             />
           </div>
@@ -418,15 +386,15 @@ export function ScriptEditor({
       </main>
 
       {/* Floating Bottom Dock Area */}
-      <div className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 mx-auto flex w-[min(calc(100vw-1.5rem),27.5rem)] flex-col gap-2.5">
+      <div className="editor-dock z-40 mx-auto flex w-[min(calc(100vw-1.5rem),27.5rem)] flex-col gap-2.5">
         {/* Transient simple toast */}
         {editorToast && (
           <div
             role="status"
             aria-live="polite"
-            className="toast-in-bottom pointer-events-none mx-auto w-fit max-w-full"
+            className="toast-in-bottom pointer-events-none absolute inset-x-0 bottom-full mx-auto w-fit max-w-full"
           >
-            <div className="surface-dock rounded-full border border-white/[0.1] px-4 py-2 text-xs font-medium text-text-primary">
+            <div className="surface-dock rounded-full border border-ink/[0.1] px-4 py-2 text-xs font-medium text-text-primary">
               {editorToast}
             </div>
           </div>
@@ -443,14 +411,14 @@ export function ScriptEditor({
               onChange={(e) => onSplitKeywordChange(e.target.value)}
               placeholder="输入拆分关键词"
               aria-label="拆分关键词"
-              className="min-w-0 flex-1 border-0 bg-transparent text-base text-white outline-none focus:outline-none focus-visible:outline-none"
+              className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none focus:outline-none focus-visible:outline-none"
             />
             {splitKeyword && (
               <button
                 type="button"
                 onClick={() => onSplitKeywordChange('')}
                 aria-label="清空拆分词"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/10 hover:text-white"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
               >
                 <X size={14} />
               </button>
@@ -462,14 +430,14 @@ export function ScriptEditor({
           /* Split Preview Dock: × · [空行 | 关键词] · 拆成 N 篇 */
           <nav
             aria-label="拆分工具栏"
-            className="surface-dock flex items-center gap-2 rounded-full border border-white/[0.1] p-1.5"
+            className="split-dock surface-dock flex items-center gap-2 rounded-full border border-ink/[0.1] p-1.5"
           >
             <button
               type="button"
               onClick={() => setSplitPreview(false)}
               aria-label="退出拆分预览"
               title="退出拆分预览"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-white active:scale-[0.94]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[background-color,color,transform] duration-150 hover:bg-ink/[0.08] hover:text-ink active:scale-[0.94]"
             >
               <X size={18} />
             </button>
@@ -490,8 +458,8 @@ export function ScriptEditor({
                     onClick={() => onSplitModeChange(v)}
                     className={`h-9 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
                       active
-                        ? 'bg-white/[0.14] text-white'
-                        : 'text-text-muted hover:text-secondary'
+                        ? 'bg-ink/[0.14] text-ink'
+                        : 'text-text-muted hover:bg-ink/[0.06] hover:text-ink'
                     }`}
                   >
                     {label}
@@ -505,56 +473,29 @@ export function ScriptEditor({
               disabled={splitDisabled}
               onClick={() => {
                 setSplitPreview(false);
-                onSplit(content, { keepOriginal: false });
+                if (keepOriginal) onSave(script.id, title, content);
+                onSplit(content, { keepOriginal });
               }}
               className={`ml-auto flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full px-4 text-sm font-semibold transition-[background-color,color,transform] duration-150 ${
                 splitDisabled
-                  ? 'bg-white/[0.07] text-text-muted'
-                  : 'bg-accent text-canvas hover:bg-accent-bright active:scale-[0.96]'
+                  ? 'bg-ink/[0.07] text-text-muted'
+                  : 'bg-ink text-canvas hover:bg-ink/90 active:scale-[0.96]'
               }`}
             >
               <span className="truncate">{splitActionLabel}</span>
             </button>
           </nav>
         ) : (
-          /* Default Edit Dock: 粘贴 · 文件夹 · ✂ 拆分 */
-          <nav
-            aria-label="编辑工具栏"
-            className="surface-dock flex items-center gap-1 rounded-full border border-white/[0.1] p-1.5"
-          >
-            <button
-              type="button"
-              onClick={handlePasteButton}
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-secondary transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-text-primary active:scale-[0.95]"
-            >
-              <ClipboardPaste size={16} aria-hidden="true" />
-              <span>粘贴</span>
+          <nav aria-label="编辑工具栏" className="editbar">
+            <button onMouseDown={(e) => e.preventDefault()} onClick={handlePasteButton} className="tool-label">
+              <ClipboardPaste/><span>粘贴</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setNewFolderOpen(false);
-                setFolderModalOpen(true);
-              }}
-              aria-label="选择分组"
-              title={folder || '未归入文件夹'}
-              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium text-secondary transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-text-primary active:scale-[0.96]"
-            >
-              <Folder size={15} className={`shrink-0 ${folder ? 'text-accent' : 'text-text-muted'}`} aria-hidden="true" />
-              <span className={`truncate ${folder ? 'text-text-primary' : ''}`}>
-                {folder || '未归入文件夹'}
-              </span>
+            <button className="tool-label" aria-label="选择分组" title={folder || '未归入文件夹'}
+              onClick={() => { setNewFolderOpen(false); setFolderModalOpen(true); }}>
+              <Folder/><span>{folder || '未归入文件夹'}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setSplitPreview(true)}
-              aria-label="智能拆分"
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.09] bg-raised px-4 text-sm font-semibold text-text-primary transition-[background-color,border-color,transform] duration-150 hover:border-accent/40 hover:bg-white/[0.1] active:scale-[0.95]"
-            >
-              <Scissors size={15} className="text-accent" aria-hidden="true" />
-              <span>拆分</span>
+            <button className="action-primary" onClick={() => setSplitPreview(true)} aria-label="智能拆分">
+              <Scissors size={15}/>拆分
             </button>
           </nav>
         )}
@@ -563,9 +504,9 @@ export function ScriptEditor({
       {/* Folder Picker Dialog */}
       {folderModalOpen && (
         <Dialog label="选择分组" onClose={() => setFolderModalOpen(false)}>
-          <div data-testid="editor-folder-sheet" className="surface-raised relative flex max-h-[72dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
-            <header className="shrink-0 flex items-center justify-between border-b border-white/[0.06] px-6 py-4">
-              <h3 className="flex items-center gap-2 text-section-title text-white">
+          <div data-testid="editor-folder-sheet" className="surface-raised relative flex max-h-[72dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
+            <header className="shrink-0 flex items-center justify-between border-b border-ink/[0.06] px-6 py-4">
+              <h3 className="flex items-center gap-2 text-section-title text-ink">
                 <Folder size={16} className="text-accent" />
                 归入文件夹
               </h3>
@@ -573,7 +514,7 @@ export function ScriptEditor({
                 type="button"
                 onClick={() => setFolderModalOpen(false)}
                 aria-label="关闭分组选择"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-white/10 hover:text-white"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
               >
                 <X size={18} />
               </button>
@@ -587,7 +528,7 @@ export function ScriptEditor({
                   setFolderModalOpen(false);
                 }}
                 className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
-                  !folder ? 'bg-accent/[0.1] font-semibold text-white' : 'text-white/75 hover:bg-white/[0.08]'
+                  !folder ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
                 }`}
               >
                 <span>未分组</span>
@@ -605,7 +546,7 @@ export function ScriptEditor({
                       setFolderModalOpen(false);
                     }}
                     className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
-                      active ? 'bg-accent/[0.1] font-semibold text-white' : 'text-white/75 hover:bg-white/[0.08]'
+                      active ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
                     }`}
                   >
                     <span className="truncate">{f}</span>
@@ -614,7 +555,7 @@ export function ScriptEditor({
                 );
               })}
 
-              <div role="separator" className="mx-2 my-1.5 h-px bg-white/[0.08]" />
+              <div role="separator" className="mx-2 my-1.5 h-px bg-ink/[0.08]" />
 
               {newFolderOpen ? (
                 <div className="flex items-center gap-2 px-1.5 py-1">
@@ -629,7 +570,7 @@ export function ScriptEditor({
                     }}
                     placeholder="新分组名"
                     aria-label="新分组名"
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-accent/60 bg-canvas px-3 text-sm text-white focus:border-accent focus:outline-none focus-visible:outline-none"
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-accent/60 bg-canvas px-3 text-sm text-ink focus:border-accent focus:outline-none focus-visible:outline-none"
                   />
                   <button
                     type="button"
@@ -648,7 +589,7 @@ export function ScriptEditor({
                     setNewFolderOpen(true);
                   }}
                   aria-label="新建分组"
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-accent transition-colors hover:bg-white/[0.08]"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-accent transition-colors hover:bg-ink/[0.08]"
                 >
                   <Plus size={15} />
                   <span>新建分组…</span>

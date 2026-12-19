@@ -23,10 +23,10 @@ describe('SettingsPanel', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ fontSize: 90 }));
   });
 
-  it('拖动两边间距滑块调用 onChange({ horizontalPadding })', () => {
+  it('拖动边距滑块调用 onChange({ horizontalPadding })', () => {
     const onChange = vi.fn();
     render(<SettingsPanel {...baseProps} onChange={onChange} />);
-    fireEvent.change(screen.getByLabelText('两边间距'), { target: { value: '15' } });
+    fireEvent.change(screen.getByLabelText('边距'), { target: { value: '15' } });
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ horizontalPadding: 15 }));
   });
 
@@ -44,16 +44,11 @@ describe('SettingsPanel', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ mirror: true }));
   });
 
-  it('所有区块标题统一：text-sm font-semibold 白字，无 white/50', () => {
+  it('五个滑条，不重复显示拍摄和相机入口', () => {
     render(<SettingsPanel {...baseProps} />);
-    const titles = ['字号', '字间距', '行距', '两边间距', '滚动速度', '对齐方式', '镜像翻转'];
-    for (const t of titles) {
-      const el = screen.getByText(t);
-      expect(el.className).toContain('text-sm');
-      expect(el.className).toContain('font-semibold');
-      expect(el.className).toContain('text-white');
-      expect(el.className).not.toContain('text-white/50');
-    }
+    expect(screen.getAllByRole('slider')).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: /增大|减小|拍摄|前置镜子/ })).toBeNull();
+    expect(screen.getByRole('switch', { name: '暗色模式' })).toBeEnabled();
   });
 
   it('速度预设快捷按钮已移除', () => {
@@ -75,10 +70,9 @@ describe('SettingsPanel', () => {
     expect(screen.queryByText('未启用')).toBeNull();
   });
 
-  it('面板标题为「设置」', () => {
+  it('面板标题与可访问名称一致', () => {
     render(<SettingsPanel {...baseProps} />);
-    expect(screen.queryByText('提词设置')).toBeNull();
-    expect(screen.getByText('设置')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '提词设置' })).toHaveTextContent('提词设置');
   });
 
   it('已移除拍摄预设与视线引导选项', () => {

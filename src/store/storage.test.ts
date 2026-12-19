@@ -108,3 +108,15 @@ describe('存储数据校验', () => {
     expect(loaded.value.autoCleanOnPaste).toBe(DEFAULT_SETTINGS.autoCleanOnPaste);
   });
 });
+
+it('旧版单一字号在横竖屏通用，修改后可独立保存，行距保留两位小数', () => {
+  const raw = JSON.stringify({ fontSize: 67, lineHeight: 1.6, splitKeyword: '主持人' });
+  localStorage.setItem(SETTINGS_KEY, raw);
+  const { value, issue } = loadSettings();
+  expect(issue).toBeNull();
+  expect(value).toMatchObject({ fontSize: 67, portraitFontSize: 67, dark: false });
+  expect(localStorage.getItem(SETTINGS_KEY)).toBe(raw);
+  const updated = { ...value, portraitFontSize: 33, dark: true, lineHeight: 1.35 };
+  saveSettings(updated);
+  expect(loadSettings()).toMatchObject({ value: updated, issue: null });
+});

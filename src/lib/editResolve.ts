@@ -9,8 +9,8 @@ export function resolveIndexAfterEdit(
   oldIndex: number
 ): number {
   if (oldIndex <= 0) return 0;
-  if (newContent.length <= oldIndex) return 0;
-  const oldPrefix = oldContent.slice(0, oldIndex);
-  const newPrefix = newContent.slice(0, oldIndex);
-  return oldPrefix === newPrefix ? oldIndex : 0;
+  const oldChars = Array.from(oldContent);
+  const newChars = Array.from(newContent);
+  if (newChars.length <= oldIndex) return 0;
+  return oldChars.slice(0, oldIndex).every((ch, i) => ch === newChars[i]) ? oldIndex : 0;
 }

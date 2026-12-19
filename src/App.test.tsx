@@ -42,6 +42,7 @@ describe('App', () => {
       target: { value: '标题甲\n内容甲\n\n标题乙\n内容乙' },
     });
     fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
+    fireEvent.click(screen.getByLabelText('保留原稿'));
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
@@ -59,6 +60,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
     fireEvent.click(screen.getByRole('button', { name: '关键词' }));
     fireEvent.change(screen.getByPlaceholderText('输入拆分关键词'), { target: { value: '主持人：' } });
+    fireEvent.click(screen.getByLabelText('保留原稿'));
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
@@ -77,7 +79,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
-    expect(scripts).toHaveLength(2);
+    expect(scripts).toHaveLength(3);
+    expect(scripts[2].title).toBe('批次');
     expect(scripts.every((s: { folder?: string }) => s.folder === '带货')).toBe(true);
   });
 
@@ -91,7 +94,7 @@ describe('App', () => {
     fireEvent.keyDown(screen.getByLabelText('新分组名'), { key: 'Enter' });
     fireEvent.click(screen.getByTitle('返回'));
     // 卡片分组标签出现；筛选菜单内出现同名文件夹项
-    await waitFor(() => expect(screen.getByText('带货')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText('移动到文件夹')).toHaveTextContent('带货'));
     fireEvent.click(screen.getByLabelText('筛选'));
     expect(screen.getByRole('menuitemradio', { name: '带货' })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('prompter_scripts')!)[0].folder).toBe('带货');
@@ -149,9 +152,9 @@ describe('App', () => {
     fireEvent.click(screen.getByText('乙')); // 打开乙
     fireEvent.click(screen.getByLabelText('返回')); // 返回列表
     const card2 = screen.getByTestId('content-2').parentElement!;
-    expect(card2.className).toContain('border-accent/45');
+    expect(card2.className).toContain('current');
     const card1 = screen.getByTestId('content-1').parentElement!;
-    expect(card1.className).not.toContain('border-accent/45');
+    expect(card1.className).not.toContain('current');
   });
 
   it('清理已删除稿件的 filmed 残留', () => {
@@ -172,7 +175,8 @@ describe('App', () => {
     localStorage.setItem('prompter_filmed', JSON.stringify(['1']));
     render(<App />);
     // 删除第一张卡（按钮 → 退场动画 → 真正删除）
-    fireEvent.click(screen.getByTestId('delete-1'));
+    fireEvent.click(screen.getByTestId('content-1').parentElement!.querySelector('[aria-label="稿件操作"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除稿件' }));
     fireEvent(screen.getByTestId('content-1').parentElement!, new Event('animationend', { bubbles: true }));
     await waitFor(() => expect(screen.queryByText('甲')).toBeNull());
     // 撤销提示出现（仅「撤销删除」四个字，位于顶部）
@@ -191,7 +195,8 @@ describe('App', () => {
       { id: '1', title: '甲', content: '内容一', createdAt: 1, updatedAt: 1 },
     ]));
     render(<App />);
-    fireEvent.click(screen.getByTestId('delete-1'));
+    fireEvent.click(screen.getByTestId('content-1').parentElement!.querySelector('[aria-label="稿件操作"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除稿件' }));
     fireEvent(screen.getByTestId('content-1').parentElement!, new Event('animationend', { bubbles: true }));
     await waitFor(() => expect(screen.getByText('撤销删除')).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByText('撤销删除')).toBeNull(), { timeout: 6500 });
@@ -276,4 +281,23 @@ it('导入 .prompter 稿件库支持合并与覆盖，并同步已拍摄状态�
   expect(screen.getByText('导入新稿')).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('已导入 2 篇稿件');
   expect(JSON.parse(localStorage.getItem('prompter_filmed')!)).toEqual(['new-id']);
+});
+
+it('从换行后的句中改稿，跳过屏蔽行并从修改后的句首续读', () => {
+  const content = '注：🎬\n第一句。第二句话很长。第三句。';
+  localStorage.setItem('prompter_scripts', JSON.stringify([
+    { id: 'cue', title: '定位', content, createdAt: 1, updatedAt: 1 },
+  ]));
+  localStorage.setItem('prompter_onboarded', '1');
+  localStorage.setItem('prompter_pos_cue', '8');
+  render(<App/>);
+  fireEvent.click(screen.getByText('定位'));
+  fireEvent.click(screen.getByLabelText('修改当前句'));
+  const body = screen.getByLabelText('稿件正文') as HTMLTextAreaElement;
+  expect(body.value.slice(body.selectionStart, body.selectionEnd)).toBe('第二句话很长。');
+  fireEvent.change(body, { target: { value: content.replace('第二句话很长。', '改好。') } });
+  fireEvent.click(screen.getByText('完成'));
+  expect(screen.getByLabelText('开始提词')).toHaveTextContent('第一句。改好。第三句。');
+  expect(localStorage.getItem('prompter_pos_cue')).toBe('4');
+  expect(JSON.parse(localStorage.getItem('prompter_scripts')!)[0].content).toContain('注：🎬');
 });

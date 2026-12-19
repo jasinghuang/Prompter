@@ -25,7 +25,7 @@ export function StorageNotice({ items }: { items: Item[] }) {
             <button
               onClick={retrySave}
               aria-label={`${action}${label}`}
-              className="min-h-11 shrink-0 rounded-full bg-white/10 px-3 text-control text-white transition-colors hover:bg-white/15"
+              className="min-h-11 shrink-0 rounded-full bg-ink/10 px-3 text-control text-ink transition-colors hover:bg-ink/15"
             >{action}</button>
           </div>
         );

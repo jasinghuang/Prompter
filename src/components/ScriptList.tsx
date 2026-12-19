@@ -15,14 +15,11 @@ interface Props {
   scripts: Script[];
   notice?: ReactNode;
   filmedIds: Set<string>;
-  /** 滚动速度（字/分），卡片据此显示预计口播时长 */
-  speed?: number;
-  /** 最近打开的稿件 id：其卡片保持金边微光，返回列表时一眼定位 */
   highlightId?: string | null;
   /** 受控过滤器（App 持有，进入播放页返回后仍停留在原文件夹）；不传则组件内部管理 */
   filter?: ScriptFilter;
   onFilterChange?: (f: ScriptFilter) => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, order: string[]) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onCreate: () => void;
@@ -38,7 +35,6 @@ interface Props {
   onImportLibrary?: (data: ParsedLibrary, mode: LibraryImportMode) => void;
   /** 打开屏蔽词自动清理规则设置 */
   onOpenCleanRules?: () => void;
-  /** 自动屏蔽规则与开关（卡片字数/预计时长与播放保持一致） */
   cleanRules?: string[];
   autoCleanOnPaste?: boolean;
   /** 底部 PWA 安装提示是否可见（用于预留底部留白避免遮挡最后一张卡片） */
@@ -70,7 +66,7 @@ function loadSort(): { sort: SortKey; asc: boolean } {
 
 const EMPTY_CLEAN_RULES: string[] = [];
 
-export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary, onOpenCleanRules, cleanRules = EMPTY_CLEAN_RULES, autoCleanOnPaste = false, hasInstallPrompt = false }: Props) {
+export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: filterProp, onFilterChange, onOpen, onEdit, onDelete, onCreate, onToggleFilmed, onToggleStar, onMoveToFolder, onBatchDelete, onDeleteAll, onExportLibrary, onImportLibrary, onOpenCleanRules, cleanRules = EMPTY_CLEAN_RULES, autoCleanOnPaste = false, hasInstallPrompt = false }: Props) {
   const initPrefs = useMemo(() => loadSort(), []);
   const [sort, setSort] = useState<SortKey>(initPrefs.sort);
   const [asc, setAsc] = useState<boolean>(initPrefs.asc);
@@ -95,7 +91,8 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   const BATCH_MOVE = '__batch__';
 
   // 下拉菜单（筛选 / 头部更多操作，同时只开一个）
-  const [openMenu, setOpenMenu] = useState<'filter' | 'more' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | 'more' | null>(null);
+  const sortButtonRef = useRef<HTMLButtonElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -108,15 +105,15 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
   const prevRects = useRef(new Map<string, { x: number; y: number }>());
   const prevWidth = useRef(0);
 
-  const charCounts = useMemo(() => {
-    const map = new Map<string, number>();
+  const summaries = useMemo(() => {
+    const map = new Map<string, { count: number; excerpt: string }>();
     const activeMask = autoCleanOnPaste && cleanRules.length > 0;
     for (const s of scripts) {
       const effective = activeMask ? cleanScriptContent(s.content, cleanRules).cleaned : s.content;
-      map.set(s.id, countReadableChars(effective));
+      map.set(s.id, { count: sort === 'chars' ? countReadableChars(effective) : 0, excerpt: effective.trim().slice(0, 120).replace(/\s+/g, ' ') });
     }
     return map;
-  }, [scripts, autoCleanOnPaste, cleanRules]);
+  }, [scripts, autoCleanOnPaste, cleanRules, sort]);
 
   // 文件夹由稿件数据派生：没有稿件的文件夹自动消失，无需单独管理实体
   const folders = useMemo(
@@ -134,13 +131,13 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
     const dir = asc ? 1 : -1;
     const titleOf = (s: Script) => s.title.trim() || '未命名稿件';
     if (sort === 'title') list.sort((a, b) => dir * titleOf(a).localeCompare(titleOf(b), 'zh'));
-    else if (sort === 'chars') list.sort((a, b) => dir * ((charCounts.get(a.id) ?? 0) - (charCounts.get(b.id) ?? 0)));
+    else if (sort === 'chars') list.sort((a, b) => dir * ((summaries.get(a.id)?.count ?? 0) - (summaries.get(b.id)?.count ?? 0)));
     else list.sort((a, b) => dir * (a.createdAt - b.createdAt));
     // 分层：星标（未拍）置顶 → 普通未拍 → 已拍摄沉底（星标+已拍摄同样沉底：拍完优先）。
     const tier = (starred: boolean, filmed: boolean) =>
       list.filter((s) => !!s.starred === starred && filmedIds.has(s.id) === filmed);
     return [...tier(true, false), ...tier(false, false), ...tier(true, true), ...tier(false, true)];
-  }, [scripts, sort, asc, charCounts, filmedIds]);
+  }, [scripts, sort, asc, summaries, filmedIds]);
 
   const filtered = useMemo(() => {
     if (filter.kind === 'starred') return sorted.filter((script) => script.starred);
@@ -179,8 +176,8 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
 
   const handleOpen = useCallback((id: string) => {
     try { localStorage.setItem(SCROLL_KEY, String(window.scrollY)); } catch { /* noop */ }
-    onOpen(id);
-  }, [onOpen]);
+    onOpen(id, filtered.map((s) => s.id));
+  }, [onOpen, filtered]);
 
   const handleCreateFolder = () => {
     const name = newFolderName.trim();
@@ -294,31 +291,24 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
     };
   }, []);
 
+  const pending = filtered.filter((item) => !filmedIds.has(item.id));
+  const filmed = filtered.slice(pending.length);
+
   return (
-    <div className="view-enter flex min-h-screen flex-col bg-canvas text-white">
-      {/* Header */}
-      <header
-        className="sticky top-0 z-50 glass-bar border-b border-white/[0.06]"
-        style={{
-          paddingLeft: 'calc(0.75rem + env(safe-area-inset-left))',
-          paddingRight: 'calc(0.75rem + env(safe-area-inset-right))',
-          paddingTop: 'var(--safe-top-bar)',
-          paddingBottom: '0.75rem',
-        }}
-      >
-        <div className="mx-auto flex max-w-5xl items-center gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <img src={import.meta.env.BASE_URL + 'icon.svg?v=4'} alt="" className="h-7 w-7 rounded-lg ring-1 ring-white/10" />
-            <h1 className="truncate text-page-title tracking-[-0.015em] text-white">
-              {selectMode ? `已选 ${selected.size} 篇` : '我的稿件'}
-            </h1>
+    <div className="view-enter library">
+      <header className="sticky top-0 z-50 bg-canvas">
+        <div className="listhead">
+          <div className="row title">
+            <i className="grille" aria-hidden="true"/>
+            <h1>{selectMode ? `已选 ${selected.size} 篇` : '我的稿件'}</h1>
+            {!selectMode && <small>{String(filtered.length).padStart(2, '0')}</small>}
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="row listactions">
             {selectMode ? (
               <button
                 type="button"
                 onClick={exitSelectMode}
-                className="flex h-[var(--control-height)] items-center rounded-full px-4 text-sm font-semibold text-white/80 transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.95]"
+                className="flex h-[var(--control-height)] items-center rounded-full px-4 text-sm font-semibold text-ink/80 transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.95]"
               >
                 完成
               </button>
@@ -333,11 +323,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                       aria-label="更多操作"
                       aria-haspopup="menu"
                       aria-expanded={openMenu === 'more'}
-                      className={`flex h-[var(--control-height)] w-[var(--control-height)] items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.94] ${
-                        openMenu === 'more'
-                          ? 'border-white/[0.16] bg-white/[0.1] text-white'
-                          : 'border-transparent text-white/65 hover:border-white/[0.08] hover:bg-white/[0.08] hover:text-white'
-                      }`}
+                      className="icon"
                     >
                       <MoreHorizontal size={18} />
                     </button>
@@ -366,7 +352,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                           />
                         )}
                         {onDeleteAll && (onImportLibrary || onExportLibrary || onOpenCleanRules) && (
-                          <div role="separator" className="mx-2 my-1.5 h-px bg-white/[0.08]" />
+                          <div role="separator" className="mx-2 my-1.5 h-px bg-ink/[0.08]" />
                         )}
                         {onDeleteAll && (
                           <ActionMenuItem
@@ -413,20 +399,14 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
         }}>{notice}</div>
       )}
 
-      <main
-        className={`mx-auto w-full max-w-5xl flex-1 py-4 ${hasInstallPrompt ? 'pb-28' : ''}`}
-        style={{
-          paddingLeft: 'calc(1rem + env(safe-area-inset-left))',
-          paddingRight: 'calc(1rem + env(safe-area-inset-right))',
-        }}
-      >
+      <main className={hasInstallPrompt ? 'pb-28' : 'pb-4'}>
         {/* 多选操作栏：长按卡片进入 */}
         {selectMode && (
-          <div className="toast-in mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-surface px-3 py-2">
+          <div className="toast-in mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-ink/[0.08] bg-surface px-3 py-2">
             <button
               type="button"
               onClick={selectAllVisible}
-              className="flex h-[var(--control-height)] shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.05] px-4 text-[13px] font-medium text-white/80 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.1] hover:text-white active:scale-[0.95]"
+              className="flex h-[var(--control-height)] shrink-0 items-center rounded-full border border-ink/[0.08] bg-ink/[0.05] px-4 text-[13px] font-medium text-ink/80 transition-[background-color,color,transform] duration-150 hover:bg-ink/[0.1] hover:text-ink active:scale-[0.95]"
             >
               全选
             </button>
@@ -443,7 +423,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                 type="button"
                 onClick={() => setConfirmBatchDelete(true)}
                 disabled={selected.size === 0}
-                className="flex h-[var(--control-height)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium text-red-400 transition-[background-color,color,transform] duration-150 hover:bg-danger-muted hover:text-red-300 active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex h-[var(--control-height)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium text-danger transition-[background-color,color,transform] duration-150 hover:bg-danger-muted hover:text-danger active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <Trash2 size={14} /> 删除所选 {selected.size}
               </button>
@@ -451,10 +431,9 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
           </div>
         )}
 
-        {/* 单行精简工具栏：左侧筛选菜单 + 右侧分段排序 */}
         {!selectMode && scripts.length > 0 && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="relative min-w-0 max-w-full">
+          <div className="filterbar">
+            <div className="min-w-0 max-w-[65%]">
               <button
                 type="button"
                 ref={filterButtonRef}
@@ -463,20 +442,13 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                 title={filterTitle}
                 aria-haspopup="menu"
                 aria-expanded={openMenu === 'filter'}
-                className={`flex h-[var(--control-height)] max-w-full items-center gap-2 rounded-full border px-4 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] ${
-                  openMenu === 'filter'
-                    ? 'border-white/[0.18] bg-white/[0.11]'
-                    : 'chip-glass border-white/[0.08] hover:border-white/[0.15] hover:bg-white/[0.1]'
-                }`}
+                className="max-w-full"
               >
-                <span className="truncate text-sm font-semibold text-white">{filterTitle}</span>
+                <span className="truncate text-sm font-semibold text-ink">{filterTitle}</span>
                 <ChevronDown
                   size={14}
-                  className={`shrink-0 text-secondary transition-transform duration-200 ease-[var(--ease-out-expo)] ${openMenu === 'filter' ? 'rotate-180 text-white' : ''}`}
+                  className={`shrink-0 text-secondary transition-transform duration-200 ease-[var(--ease-out-expo)] ${openMenu === 'filter' ? 'rotate-180 text-ink' : ''}`}
                 />
-                <span className="ml-0.5 shrink-0 rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-xs tabular-nums text-secondary">
-                  {filtered.length}
-                </span>
               </button>
               {openMenu === 'filter' && (
                 <DropdownMenu anchor={filterButtonRef} label="稿件范围" onClose={closeMenu}>
@@ -494,7 +466,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   />
                   {folders.length > 0 && (
                     <>
-                      <div role="separator" className="mx-2 my-1.5 h-px bg-white/[0.08]" />
+                      <div role="separator" className="mx-2 my-1.5 h-px bg-ink/[0.08]" />
                       <div className="px-3 pb-1 pt-1 text-[11px] font-medium tracking-wider text-text-muted">文件夹</div>
                       {folders.map((f) => (
                         <MenuOption
@@ -511,40 +483,24 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               )}
             </div>
 
-            <div
-              role="group"
-              aria-label="排序方式"
-              className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] bg-surface p-0.5"
-            >
-              {SORT_OPTIONS.map((opt) => {
-                const active = sort === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    title={active ? `${opt.label}（${asc ? '升序' : '降序'}，点击切换）` : `按${opt.label}排序`}
-                    onClick={() => {
-                      if (active) setAsc((v) => !v);
-                      else { setSort(opt.value); setAsc(false); }
-                    }}
-                    className={`flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-control transition-[background-color,color,box-shadow,transform] duration-180 ease-[var(--ease-out-expo)] active:scale-[0.95] ${
-                      active
-                        ? 'bg-text-primary font-semibold text-canvas shadow-[0_1px_6px_rgba(0,0,0,0.4)]'
-                        : 'text-secondary hover:bg-white/[0.05] hover:text-white'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {active && (
-                      <>
-                        {asc ? <ArrowUp size={13} aria-hidden="true" /> : <ArrowDown size={13} aria-hidden="true" />}
-                        <span className="sr-only">{asc ? '升序' : '降序'}</span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <button ref={sortButtonRef} aria-haspopup="menu" aria-expanded={openMenu === 'sort'}
+              onClick={() => setOpenMenu(openMenu === 'sort' ? null : 'sort')}>
+              {SORT_OPTIONS.find((o) => o.value === sort)?.label}
+              {asc ? <ArrowUp/> : <ArrowDown/>}
+              <span className="sr-only">{asc ? '升序' : '降序'}</span>
+            </button>
+            {openMenu === 'sort' && <DropdownMenu anchor={sortButtonRef} label="排序方式" align="end" onClose={closeMenu}>
+              {SORT_OPTIONS.map(({ value, label }) => (
+                <MenuOption key={value} label={label} checked={sort === value}
+                  onClick={() => { setSort(value); if (value !== sort) setAsc(false); closeMenu(); }}/>
+              ))}
+              <hr className="border-border"/>
+              {[false, true].map((up) => (
+                <MenuOption key={String(up)} label={up ? '升序' : '降序'} checked={asc === up}
+                  icon={up ? <ArrowUp size={16}/> : <ArrowDown size={16}/>}
+                  onClick={() => { setAsc(up); closeMenu(); }}/>
+              ))}
+            </DropdownMenu>}
           </div>
         )}
 
@@ -552,8 +508,8 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
           scripts.length === 0 ? (
             /* true empty — clean studio empty state */
             <div className="flex flex-col items-center justify-center py-24 text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.08] bg-surface">
-                <FileText size={26} className="text-white/25" />
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-ink/[0.08] bg-surface">
+                <FileText size={26} className="text-ink/25" />
               </div>
               <p className="text-sm text-text-muted">暂无稿件</p>
               {onImportLibrary && (
@@ -569,15 +525,15 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
           ) : (
             /* folder/starred empty */
             <div className="flex flex-col items-center justify-center py-24 text-center">
-              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/[0.08] bg-surface">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-ink/[0.08] bg-surface">
                 {filter.kind === 'starred' ? (
-                  <Star size={26} className="text-white/25" />
+                  <Star size={26} className="text-ink/25" />
                 ) : (
-                  <Folder size={26} className="text-white/25" />
+                  <Folder size={26} className="text-ink/25" />
                 )}
               </div>
               <p className="text-sm text-text-muted">
-                {filter.kind === 'starred' ? '还没有星标稿件，点击卡片右下角的星标收藏' : `「${filterTitle}」中没有稿件`}
+                {filter.kind === 'starred' ? '还没有星标稿件' : `「${filterTitle}」中没有稿件`}
               </p>
               <button
                 type="button"
@@ -589,34 +545,39 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
             </div>
           )
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {filtered.map((s) => (
-              <div
-                key={s.id}
-                ref={(el) => {
-                  if (el) cardEls.current.set(s.id, el);
-                  else cardEls.current.delete(s.id);
-                }}
-              >
-                <ScriptCard
-                  script={s}
-                  isFilmed={filmedIds.has(s.id)}
-                  charCount={charCounts.get(s.id) ?? 0}
-                  speed={speed}
-                  starred={!!s.starred}
-                  highlighted={s.id === highlightId}
-                  selectMode={selectMode}
-                  isSelected={selected.has(s.id)}
-                  onToggleSelect={toggleSelect}
-                  onLongPress={enterSelectMode}
-                  onToggleStar={onToggleStar ? () => onToggleStar(s.id) : undefined}
-                  onOpenFolderPicker={onMoveToFolder && !selectMode ? () => setMovingId(s.id) : undefined}
-                  onOpen={handleOpen}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  onToggleFilmed={onToggleFilmed}
-                />
-              </div>
+          <div className="list">
+            {[pending, filmed].map((group, i) => group.length > 0 && (
+              <section key={i}>
+                <h2 className="groupTitle">{i ? '已拍摄' : '待拍'}<small>{String(group.length).padStart(2, '0')}</small></h2>
+                {group.map((s, index) => (
+                  <div
+                    key={s.id}
+                    ref={(el) => {
+                      if (el) cardEls.current.set(s.id, el);
+                      else cardEls.current.delete(s.id);
+                    }}
+                  >
+                    <ScriptCard
+                      script={s}
+                      isFilmed={filmedIds.has(s.id)}
+                      serial={index + 1}
+                      excerpt={summaries.get(s.id)?.excerpt ?? ''}
+                      starred={!!s.starred}
+                      highlighted={s.id === highlightId}
+                      selectMode={selectMode}
+                      isSelected={selected.has(s.id)}
+                      onToggleSelect={toggleSelect}
+                      onLongPress={enterSelectMode}
+                      onToggleStar={onToggleStar ? () => onToggleStar(s.id) : undefined}
+                      onOpenFolderPicker={onMoveToFolder && !selectMode ? () => setMovingId(s.id) : undefined}
+                      onOpen={handleOpen}
+                      onEdit={onEdit}
+                      onDelete={onDelete}
+                      onToggleFilmed={onToggleFilmed}
+                    />
+                  </div>
+                ))}
+              </section>
             ))}
           </div>
         )}
@@ -625,16 +586,16 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Confirm Clear All */}
       {confirmClear && (
         <Dialog label="确认清空全部稿件" onClose={() => setConfirmClear(false)}>
-          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
+          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 px-7 pt-7">
-              <h3 className="text-page-title text-white">确认清空全部稿件？</h3>
+              <h3 className="text-page-title text-ink">确认清空全部稿件？</h3>
             </header>
             <div className="overflow-y-auto px-7 py-3">
               <p className="text-sm leading-relaxed text-secondary">将删除全部 {scripts.length} 篇稿件，此操作不可撤销。</p>
             </div>
             <footer className="shrink-0 flex gap-2.5 px-7 pb-7 pt-2">
-              <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.1] active:scale-[0.96]">取消</button>
-              <button type="button" onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-red-700 active:scale-[0.96]">确认清空</button>
+              <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-sm font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
+              <button type="button" onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-sm font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]">确认清空</button>
             </footer>
           </div>
         </Dialog>
@@ -643,15 +604,15 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Confirm Batch Delete */}
       {confirmBatchDelete && (
         <Dialog label="确认删除所选稿件" onClose={() => setConfirmBatchDelete(false)}>
-          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
+          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 px-7 pt-7">
-              <h3 className="text-page-title text-white">确认删除所选 {selected.size} 篇？</h3>
+              <h3 className="text-page-title text-ink">确认删除所选 {selected.size} 篇？</h3>
             </header>
             <div className="overflow-y-auto px-7 py-3">
               <p className="text-sm leading-relaxed text-secondary">删除后 5 秒内可通过「撤销删除」整批恢复。</p>
             </div>
             <footer className="shrink-0 flex gap-2.5 px-7 pb-7 pt-2">
-              <button type="button" onClick={() => setConfirmBatchDelete(false)} className="min-h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.1] active:scale-[0.96]">取消</button>
+              <button type="button" onClick={() => setConfirmBatchDelete(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-sm font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
               <button
                 type="button"
                 onClick={() => {
@@ -659,7 +620,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   setConfirmBatchDelete(false);
                   exitSelectMode();
                 }}
-                className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-red-700 active:scale-[0.96]"
+                className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-sm font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]"
               >
                 确认删除
               </button>
@@ -671,9 +632,9 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Move To Folder Sheet */}
       {movingId && (
         <Dialog label="移动到文件夹" onClose={() => setMovingId(null)}>
-          <div data-testid="folder-sheet" className="glass-surface relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
-            <header className="shrink-0 border-b border-white/[0.06] px-6 py-4">
-              <h3 className="flex items-center gap-2 text-section-title text-white">
+          <div data-testid="folder-sheet" className="glass-surface relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
+            <header className="shrink-0 border-b border-ink/[0.06] px-6 py-4">
+              <h3 className="flex items-center gap-2 text-section-title text-ink">
                 <Folder size={16} className="text-accent" />
                 {movingId === BATCH_MOVE ? `移动 ${selected.size} 篇到文件夹` : '移动到文件夹'}
               </h3>
@@ -699,7 +660,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                   }}
                 />
               ))}
-              <div role="separator" className="mx-2 my-1.5 h-px bg-white/[0.08]" />
+              <div role="separator" className="mx-2 my-1.5 h-px bg-ink/[0.08]" />
               <FolderOption
                 label="＋ 新建文件夹…"
                 isNew
@@ -713,9 +674,9 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Create Folder Dialog */}
       {creatingFolder && (
         <Dialog label="新建文件夹" onClose={() => setCreatingFolder(null)}>
-          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
+          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 px-6 pt-6">
-              <h3 className="flex items-center gap-2 text-section-title text-white">
+              <h3 className="flex items-center gap-2 text-section-title text-ink">
                 <FolderPlus size={16} className="text-accent" />新建文件夹
               </h3>
             </header>
@@ -730,16 +691,16 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                 }}
                 placeholder="文件夹名称"
                 aria-label="文件夹名称"
-                className="w-full rounded-xl border border-white/[0.1] bg-canvas/70 px-3.5 py-2.5 text-base text-white transition-colors focus:border-accent focus:outline-none focus-visible:outline-none"
+                className="w-full rounded-xl border border-ink/[0.1] bg-canvas/70 px-3.5 py-2.5 text-base text-ink transition-colors focus:border-accent focus:outline-none focus-visible:outline-none"
               />
             </div>
             <footer className="shrink-0 flex gap-2.5 px-6 pb-6 pt-1">
-              <button type="button" onClick={() => setCreatingFolder(null)} className="min-h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.1] active:scale-[0.96]">取消</button>
+              <button type="button" onClick={() => setCreatingFolder(null)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-sm font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
               <button
                 type="button"
                 onClick={handleCreateFolder}
                 disabled={!newFolderName.trim()}
-                className="min-h-11 flex-1 rounded-xl bg-accent py-2.5 text-sm font-semibold text-canvas transition-[background-color,opacity,transform] duration-150 hover:bg-accent-bright active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35"
+                className="min-h-11 flex-1 rounded-xl bg-accent py-2.5 text-sm font-semibold text-canvas transition-[background-color,opacity,transform] duration-150 enabled:hover:bg-accent-bright active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35"
               >
                 创建
               </button>
@@ -751,13 +712,13 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Import Library Dialog — Merge vs Replace */}
       {pendingImport && (
         <Dialog label="导入稿件库" onClose={() => setPendingImport(null)}>
-          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
+          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 px-7 pt-7">
-              <h3 className="text-page-title text-white">导入稿件库</h3>
+              <h3 className="text-page-title text-ink">导入稿件库</h3>
             </header>
             <div className="space-y-1.5 overflow-y-auto px-7 py-3 text-sm leading-relaxed text-secondary">
               <p>
-                解析到 <span className="font-semibold text-white">{pendingImport.scripts.length}</span> 篇稿件
+                解析到 <span className="font-semibold text-ink">{pendingImport.scripts.length}</span> 篇稿件
                 {pendingImport.filmedIds.length > 0 ? `（含 ${pendingImport.filmedIds.length} 篇已拍摄）` : ''}。
               </p>
               {overlapCount > 0 && (
@@ -782,7 +743,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                 <button
                   type="button"
                   onClick={() => setPendingImport(null)}
-                  className="min-h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.05] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.1] active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-sm font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]"
                 >
                   取消
                 </button>
@@ -792,7 +753,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
                     onImportLibrary?.(pendingImport, 'replace');
                     setPendingImport(null);
                   }}
-                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-2.5 text-sm font-semibold text-red-400 transition-[background-color,transform] duration-150 hover:bg-red-500/25 active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-2.5 text-sm font-semibold text-danger transition-[background-color,transform] duration-150 hover:bg-red-500/25 active:scale-[0.96]"
                 >
                   覆盖全部
                 </button>
@@ -805,9 +766,9 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
       {/* Import Error Dialog */}
       {importError && (
         <Dialog label="导入失败" onClose={() => setImportError(null)}>
-          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-white/[0.1]">
+          <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 px-7 pt-7">
-              <h3 className="text-page-title text-white">导入失败</h3>
+              <h3 className="text-page-title text-ink">导入失败</h3>
             </header>
             <div className="overflow-y-auto px-7 py-3">
               <p className="text-sm leading-relaxed text-secondary">{importError}</p>
@@ -816,7 +777,7 @@ export function ScriptList({ scripts, notice, filmedIds, speed, highlightId, fil
               <button
                 type="button"
                 onClick={() => setImportError(null)}
-                className="min-h-11 w-full rounded-xl border border-white/[0.08] bg-white/[0.08] py-2.5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-white/[0.14] active:scale-[0.96]"
+                className="min-h-11 w-full rounded-xl border border-ink/[0.08] bg-ink/[0.08] py-2.5 text-sm font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.14] active:scale-[0.96]"
               >
                 知道了
               </button>
@@ -844,17 +805,16 @@ function ActionMenuItem({ icon, label, danger, disabled, onClick }: {
       onClick={onClick}
       className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm transition-[background-color,color,transform] duration-120 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-35 ${
         danger
-          ? 'text-red-400 hover:bg-danger-muted hover:text-red-300'
-          : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+          ? 'text-danger hover:bg-danger-muted hover:text-danger'
+          : 'text-ink/85 hover:bg-ink/[0.08] hover:text-ink'
       }`}
     >
-      {icon && <span className={`shrink-0 ${danger ? 'text-red-400' : 'text-secondary'}`}>{icon}</span>}
+      {icon && <span className={`shrink-0 ${danger ? 'text-danger' : 'text-secondary'}`}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </button>
   );
 }
 
-/** 菜单选项行（筛选下拉内）：嵌入式高亮 + 选中态淡金底与对勾 */
 function MenuOption({ icon, label, checked, onClick }: {
   icon?: React.ReactNode;
   label: string;
@@ -869,12 +829,12 @@ function MenuOption({ icon, label, checked, onClick }: {
       onClick={onClick}
       className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-sm transition-[background-color,color,transform] duration-120 active:scale-[0.98] ${
         checked
-          ? 'bg-accent/[0.1] text-white'
-          : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
+          ? 'bg-accent/[0.1] text-ink'
+          : 'text-ink/75 hover:bg-ink/[0.08] hover:text-ink'
       }`}
     >
       {icon && <span className={`shrink-0 ${checked ? 'text-accent' : 'text-secondary'}`}>{icon}</span>}
-      <span className={`min-w-0 flex-1 truncate ${checked ? 'font-semibold text-white' : ''}`}>{label}</span>
+      <span className={`min-w-0 flex-1 truncate ${checked ? 'font-semibold text-ink' : ''}`}>{label}</span>
       {checked && <Check size={14} strokeWidth={2.5} className="shrink-0 text-accent" />}
     </button>
   );
@@ -894,11 +854,11 @@ function FolderOption({ label, count, active, isNew, onClick }: {
       onClick={onClick}
       className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
         active
-          ? 'bg-accent/[0.1] text-white'
-          : 'hover:bg-white/[0.08]'
+          ? 'bg-accent/[0.1] text-ink'
+          : 'hover:bg-ink/[0.08]'
       }`}
     >
-      <span className={`flex min-w-0 items-center gap-2 ${isNew ? 'font-medium text-accent' : active ? 'font-semibold text-white' : 'text-white/75'}`}>
+      <span className={`flex min-w-0 items-center gap-2 ${isNew ? 'font-medium text-accent' : active ? 'font-semibold text-ink' : 'text-ink/75'}`}>
         <span className="min-w-0 truncate">{label}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">

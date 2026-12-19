@@ -26,6 +26,7 @@ export function findLineIndexAtFocus(lines: LineMetric[], focusY: number): numbe
     if (lines[mid].center < focusY) low = mid + 1;
     else high = mid;
   }
+  if (low > 0 && focusY - lines[low - 1].center < lines[low].center - focusY) return low - 1;
   return low;
 }
 

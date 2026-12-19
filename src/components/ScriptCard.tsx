@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, CircleCheck, Edit3, Folder, Star, Trash2 } from 'lucide-react';
-import { Script, DEFAULT_SETTINGS } from '../types';
-import { estimateDurationSeconds } from '../lib/speed';
-import { formatTime } from '../lib/format';
+import { Check, CircleCheck, Edit3, Folder, Ellipsis, ListChecks, Star, Trash2 } from 'lucide-react';
+import type { Script } from '../types';
+import { DropdownMenu } from './DropdownMenu';
 
 /** Hold duration before entering multi-select mode. */
 export const LONG_PRESS_MS = 500;
@@ -12,9 +11,8 @@ const LONG_PRESS_SLOP = 10;
 interface Props {
   script: Script;
   isFilmed: boolean;
-  charCount: number;
-  /** Scroll speed (chars/min) used to estimate reading duration. */
-  speed?: number;
+  serial: number;
+  excerpt: string;
   starred?: boolean;
   /** Highlights the most recently opened card when returning to the list. */
   highlighted?: boolean;
@@ -34,8 +32,8 @@ interface Props {
 export function ScriptCard({
   script,
   isFilmed,
-  charCount,
-  speed = DEFAULT_SETTINGS.scrollSpeed,
+  serial,
+  excerpt,
   starred,
   highlighted,
   selectMode,
@@ -68,21 +66,33 @@ export function ScriptCard({
 
   useEffect(() => cancelLongPress, [cancelLongPress]);
 
-  const handleRootPointerDown = useCallback((e: React.PointerEvent) => {
-    if (selectMode || exiting || (e.target as HTMLElement).closest('[data-card-action]')) return;
-    pressStartRef.current = { x: e.clientX, y: e.clientY };
-    longPressFiredRef.current = false;
-    longPressTimerRef.current = setTimeout(() => {
-      longPressFiredRef.current = true;
-      onLongPress?.(script.id);
-    }, LONG_PRESS_MS);
-  }, [selectMode, exiting, onLongPress, script.id]);
+  const handleRootPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (
+        selectMode ||
+        exiting ||
+        !e.currentTarget.contains(e.target as Node) ||
+        (e.target as HTMLElement).closest('[data-card-action]')
+      )
+        return;
+      pressStartRef.current = { x: e.clientX, y: e.clientY };
+      longPressFiredRef.current = false;
+      longPressTimerRef.current = setTimeout(() => {
+        longPressFiredRef.current = true;
+        onLongPress?.(script.id);
+      }, LONG_PRESS_MS);
+    },
+    [selectMode, exiting, onLongPress, script.id],
+  );
 
-  const handleRootPointerMove = useCallback((e: React.PointerEvent) => {
-    const start = pressStartRef.current;
-    if (!start) return;
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_SLOP) cancelLongPress();
-  }, [cancelLongPress]);
+  const handleRootPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      const start = pressStartRef.current;
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_SLOP) cancelLongPress();
+    },
+    [cancelLongPress],
+  );
 
   const handleCardClick = () => {
     if (longPressFiredRef.current) {
@@ -100,17 +110,19 @@ export function ScriptCard({
     if (exiting) onDelete(script.id);
   };
 
-  const baseStyle = selectMode && isSelected
-    ? 'border-accent/65 bg-[#191712] shadow-[inset_0_1px_0_rgba(212,164,50,0.2)]'
-    : isFilmed
-      ? 'border-green-500/25 bg-green-500/[0.045] hover:border-green-500/35 hover:bg-green-500/[0.07]'
-      : highlighted
-        ? 'border-accent/45 bg-raised shadow-[0_6px_22px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(212,164,50,0.18)]'
-        : 'border-white/[0.08] bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] hover:border-white/[0.16] hover:bg-[#17171B]';
+  const [menu, setMenu] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setMenu(false), []);
+  const actions = [
+    { label: starred ? '取消星标' : '星标', Icon: Star, run: onToggleStar },
+    { label: '移动到文件夹', Icon: Folder, run: onOpenFolderPicker },
+    { label: '多选', Icon: ListChecks, run: () => onLongPress?.(script.id) },
+    { label: '删除稿件', Icon: Trash2, run: beginExit },
+  ];
 
   return (
-    <div
-      className={`script-card group relative overflow-hidden rounded-2xl border transition-[border-color,background-color,box-shadow,scale] duration-200 ease-[var(--ease-out-expo)] active:scale-[0.96] ${baseStyle}${exiting ? ' card-exit' : ''}`}
+    <article
+      className={`script-card${exiting ? ' card-exit' : ''}${highlighted ? ' current' : ''}${isFilmed ? ' done' : ''}${isSelected ? ' chosen' : ''}`}
       onAnimationEnd={handleAnimationEnd}
       onPointerDown={handleRootPointerDown}
       onPointerMove={handleRootPointerMove}
@@ -118,122 +130,91 @@ export function ScriptCard({
       onPointerCancel={cancelLongPress}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {selectMode && (
-        <div
-          className={`absolute right-3 top-3 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full border transition-[background-color,border-color,transform] duration-150 ${
-            isSelected ? 'scale-105 border-accent bg-accent text-canvas' : 'border-white/30 bg-black/40 text-transparent'
-          }`}
-          aria-hidden="true"
+      <button
+        className="mainrow"
+        data-testid={`content-${script.id}`}
+        onClick={handleCardClick}
+        title={displayTitle}
+        aria-label={displayTitle}
+        aria-pressed={selectMode ? !!isSelected : undefined}
+      >
+        <span className="serial" aria-hidden="true">
+          {selectMode ? (
+            <span className="checkbox">{isSelected && <Check size={14} />}</span>
+          ) : highlighted ? (
+            '▶'
+          ) : (
+            String(serial).padStart(2, '0')
+          )}
+        </span>
+        <span className="summary">
+          <b>
+            {displayTitle}
+            {starred && <Star className="pin" fill="currentColor" />}
+          </b>
+          {excerpt && <span className="excerpt">{excerpt}</span>}
+          {selectMode && script.folder && <span className="excerpt">{script.folder}</span>}
+        </span>
+      </button>
+      {!selectMode && onOpenFolderPicker && (
+        <button
+          className="folder"
+          data-card-action
+          onClick={onOpenFolderPicker}
+          aria-label="移动到文件夹"
+          aria-haspopup="dialog"
+          title={script.folder || '未分组'}
         >
-          <Check size={13} strokeWidth={3} />
+          <Folder />
+          <span>{script.folder || '未分组'}</span>
+        </button>
+      )}
+      {!selectMode && (
+        <div className="row rowtools" data-card-action>
+          <button
+            className="icon filmed"
+            onClick={() => onToggleFilmed(script.id)}
+            aria-label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
+            aria-pressed={isFilmed}
+          >
+            <CircleCheck fill={isFilmed ? 'var(--ink)' : 'none'} />
+          </button>
+          <button className="icon" onClick={() => onEdit(script.id)} aria-label="编辑稿件">
+            <Edit3 />
+          </button>
+          <button
+            ref={anchor}
+            className="icon"
+            aria-label="稿件操作"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <Ellipsis />
+          </button>
+          {menu && (
+            <DropdownMenu anchor={anchor} align="end" label="稿件操作" onClose={close}>
+              {actions.map(
+                ({ label, Icon, run }) =>
+                  run && (
+                    <button
+                      role="menuitem"
+                      key={label}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-ink/5 ${run === beginExit ? 'text-danger' : ''}`}
+                      onClick={() => {
+                        close();
+                        run();
+                      }}
+                    >
+                      <Icon size={16} />
+                      {label}
+                    </button>
+                  ),
+              )}
+            </DropdownMenu>
+          )}
         </div>
       )}
-
-      <div
-        data-testid={`content-${script.id}`}
-        className="relative px-4 py-3"
-        onClick={handleCardClick}
-      >
-        <div className="flex min-h-11 items-center gap-2">
-          <h3 className={`min-w-0 flex-1 text-section-title ${isFilmed ? 'text-secondary line-through' : 'text-white'}`}>
-            <button
-              type="button"
-              className="min-h-11 w-full truncate text-left"
-              title={displayTitle}
-              aria-pressed={selectMode ? !!isSelected : undefined}
-              onClick={(event) => { event.stopPropagation(); handleCardClick(); }}
-            >
-              {displayTitle}
-            </button>
-          </h3>
-          {/* Separate destructive delete from filming/editing actions with a hairline divider. */}
-          <div data-card-action className={`flex shrink-0 items-center gap-0.5${selectMode ? ' invisible' : ''}`}>
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); onToggleFilmed(script.id); }}
-              className={`flex h-11 w-11 items-center justify-center rounded-xl transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${
-                isFilmed
-                  ? 'text-green-400 hover:bg-green-500/15'
-                  : 'text-secondary hover:bg-white/[0.08] hover:text-white'
-              }`}
-              aria-label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
-              aria-pressed={isFilmed}
-              title={isFilmed ? '取消已拍摄' : '标记已拍摄'}
-            >
-              <CircleCheck size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={(event) => { event.stopPropagation(); onEdit(script.id); }}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-secondary transition-[background-color,color,transform] duration-150 hover:bg-white/[0.08] hover:text-white active:scale-[0.92]"
-              aria-label="编辑稿件"
-              title="编辑稿件"
-            >
-              <Edit3 size={17} />
-            </button>
-            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/[0.08]" />
-            <button
-              type="button"
-              data-testid={`delete-${script.id}`}
-              onClick={(event) => { event.stopPropagation(); beginExit(); }}
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-danger-muted hover:text-red-400 active:scale-[0.92]"
-              aria-label="删除稿件"
-              title="删除稿件"
-            >
-              <Trash2 size={17} />
-            </button>
-          </div>
-        </div>
-
-        {script.content && (
-          <p className="line-clamp-2 text-sm leading-relaxed text-secondary/90">{script.content}</p>
-        )}
-
-        <footer className="mt-3 flex items-center gap-2">
-          <div className="min-w-0 flex-1 space-y-0.5 text-meta leading-4">
-            <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <span className="shrink-0 tabular-nums text-secondary">{charCount}字</span>
-              <span aria-hidden="true" className="text-text-muted">·</span>
-              <span className="truncate font-mono tabular-nums text-accent">约{formatTime(estimateDurationSeconds(charCount, speed))}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-text-muted">
-              {isFilmed && <span className="shrink-0 font-medium text-green-400">已拍摄</span>}
-              <time className="truncate tabular-nums" dateTime={new Date(script.updatedAt).toISOString()}>{new Date(script.updatedAt).toLocaleDateString()}</time>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-card-action
-            disabled={selectMode}
-            onClick={(event) => { event.stopPropagation(); onOpenFolderPicker?.(); }}
-            aria-label="移动到文件夹"
-            title={script.folder || '移动到文件夹'}
-            className={`flex h-11 max-w-[148px] shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.94] disabled:pointer-events-none disabled:opacity-30 ${
-              script.folder
-                ? 'border-white/[0.1] bg-white/[0.05] text-white/85 hover:border-white/[0.18] hover:bg-white/[0.09] hover:text-white'
-                : 'border-white/[0.07] bg-white/[0.035] text-secondary hover:border-white/[0.14] hover:bg-white/[0.08] hover:text-white'
-            }`}
-          >
-            <Folder size={14} className={`shrink-0 ${script.folder ? 'text-accent' : 'text-text-muted'}`} />
-            <span className="truncate">{script.folder || '分组'}</span>
-          </button>
-          <button
-            type="button"
-            data-card-action
-            disabled={selectMode}
-            onClick={(event) => { event.stopPropagation(); onToggleStar?.(); }}
-            aria-label={starred ? '取消星标' : '星标'}
-            aria-pressed={!!starred}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.9] disabled:pointer-events-none disabled:opacity-30 ${
-              starred
-                ? 'border-accent/35 bg-accent-muted text-accent shadow-[inset_0_1px_0_rgba(212,164,50,0.22)] hover:bg-accent/25'
-                : 'border-white/[0.07] bg-white/[0.035] text-secondary hover:border-white/[0.14] hover:bg-white/[0.08] hover:text-white'
-            }`}
-          >
-            <Star size={17} fill={starred ? 'currentColor' : 'none'} className="transition-transform duration-150" />
-          </button>
-        </footer>
-      </div>
-    </div>
+    </article>
   );
 }

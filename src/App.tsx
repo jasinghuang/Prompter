@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useLayoutEffect, useEffect, useRef, useMemo } from 'react';
 import { Undo2 } from 'lucide-react';
 
 import { ScriptList, type LibraryImportMode } from './components/ScriptList';
@@ -11,6 +11,8 @@ import { useSettings } from './store/useSettings';
 import { useFilmed } from './store/useFilmed';
 import { Script, ScriptFilter } from './types';
 import { splitByParagraphs, splitByKeyword } from './lib/split';
+import { cueSelection } from './lib/cues';
+import { cleanScriptContent } from './lib/clean';
 import { resolveIndexAfterEdit } from './lib/editResolve';
 import { downloadLibrary, type ParsedLibrary } from './lib/library';
 import { CleanRulesDialog } from './components/CleanRulesDialog';
@@ -47,6 +49,14 @@ export default function App() {
   const { settings, updateSettings, persistence: settingsPersistence } = useSettings();
   const { filmedIds, markFilmed, toggleFilmed, clearStale, replaceFilmed, applyImportedFilmed, persistence: filmedPersistence } = useFilmed();
 
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('night', settings.dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', settings.dark ? '#191b1a' : '#f0f0ea');
+  }, [settings.dark]);
+
+  const [editorSelection, setEditorSelection] = useState<ReturnType<typeof cueSelection> | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const orderRef = useRef<string[]>([]);
   const [view, setView] = useState<View>('list');
   const [activeId, setActiveId] = useState<string | null>(null);
   // 最近打开的稿件：返回列表时其卡片保持高亮，一眼找回位置（会话级）
@@ -159,16 +169,21 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [view, hasUnsavedChanges]);
 
-  const openPrompter = (id: string) => {
+  const rules = settings.autoCleanOnPaste ? settings.cleanRules : [];
+  const spoken = (content: string) => cleanScriptContent(content, rules).cleaned;
+  const openPrompter = (id: string, order?: string[]) => {
+    if (order) orderRef.current = order;
+    setElapsed(0);
     setActiveId(id);
     setLastOpenedId(id);
     const content = scripts.find((script) => script.id === id)?.content ?? '';
-    const lastIndex = Math.max(0, Array.from(content).length - 1);
+    const lastIndex = Math.max(0, Array.from(spoken(content)).length - 1);
     setPrompterIndex(Math.min(loadPosition(id), lastIndex));
     setView('prompter');
   };
 
   const handleCreate = () => {
+    setEditorSelection(null);
     const id = addScript();
     setActiveId(id);
     setView('editor');
@@ -186,7 +201,7 @@ export default function App() {
       const title = lines[0].trim();
       importScript(title, seg, active.folder); // 拆分产物继承父稿件分组
     }
-    if (!options?.keepOriginal) {
+    if (options?.keepOriginal === false) {
       deleteScript(active.id);
     }
     setView('list');
@@ -197,6 +212,25 @@ export default function App() {
     return (
       <>
         <Teleprompter
+          key={active.id}
+          initialSeconds={elapsed}
+          onEdit={(index, seconds) => {
+            setElapsed(seconds);
+            savePosition(active.id, index);
+            setEditorSelection(cueSelection(active.content, rules, index));
+            setView('editor');
+          }}
+          onNext={() => {
+            markFilmed(active.id);
+            savePosition(active.id, 0);
+            const order = orderRef.current;
+            const i = order.indexOf(active.id);
+            const byId = new Map(scripts.map((s) => [s.id, s]));
+            const next = [...order.slice(i + 1), ...order.slice(0, i)].find((id) =>
+              !filmedIds.has(id) && spoken(byId.get(id)?.content ?? '').trim());
+            if (next) openPrompter(next);
+            else { setView('list'); showStatus('本组已拍完'); }
+          }}
           notice={notice}
           script={active}
           settings={settings}
@@ -214,6 +248,8 @@ export default function App() {
   if (view === 'editor' && active) {
     return (
       <ScriptEditor
+        selection={editorSelection}
+        onList={() => setView('list')}
         notice={notice}
         script={active}
         speed={settings.scrollSpeed}
@@ -232,11 +268,21 @@ export default function App() {
           const prev = scripts.find((s) => s.id === id)?.content ?? '';
           const prevPos = loadPosition(id);
           if (prevPos > 0 && prev !== content) {
-            savePosition(id, resolveIndexAfterEdit(prev, content, prevPos));
+            const before = spoken(prev);
+            const after = spoken(content);
+            // Replacing a wrapped cue may change its first line before the current line.
+            const resume = resolveIndexAfterEdit(before, after, prevPos)
+              || resolveIndexAfterEdit(before, after, editorSelection?.cueIndex ?? 0);
+            savePosition(id, resume);
           }
-          updateScript(id, title, content);
+          if (prev !== content || title !== active.title) updateScript(id, title, content);
         }}
-        onBack={() => setView('list')}
+        onBack={() => {
+          if (editorSelection) {
+            setPrompterIndex(loadPosition(active.id));
+            setView('prompter');
+          } else setView('list');
+        }}
         onSplit={handleSplit}
       />
     );
@@ -248,12 +294,11 @@ export default function App() {
         notice={notice}
         scripts={scripts}
         filmedIds={filmedIds}
-        speed={settings.scrollSpeed}
         highlightId={lastOpenedId}
         filter={listFilter}
         onFilterChange={setListFilter}
         onOpen={openPrompter}
-        onEdit={(id) => { setActiveId(id); setView('editor'); }}
+        onEdit={(id) => { setEditorSelection(null); setActiveId(id); setView('editor'); }}
         onDelete={(id) => handleDeleteScripts([id])}
         onCreate={handleCreate}
         onToggleFilmed={toggleFilmed}
@@ -276,7 +321,6 @@ export default function App() {
         onChangeAutoClean={(autoCleanOnPaste) => updateSettings({ autoCleanOnPaste })}
         onClose={() => setShowCleanRules(false)}
       />
-      {/* 撤销删除（5.5 秒窗口，底部拇指可达区显示，附带渐消金线提示） */}
       {undoable && (
         <div
           key={undoable.items.map((i) => i.script.id).join(',')}
@@ -307,7 +351,7 @@ export default function App() {
       )}
       {!undoable && statusToast && (
         <div role="status" aria-live="polite" className="toast-in pointer-events-none fixed inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-[80] mx-auto w-fit">
-          <div className="surface-dock rounded-full border border-white/[0.1] px-5 py-2.5 text-sm font-medium text-white">
+          <div className="surface-dock rounded-full border border-ink/[0.1] px-5 py-2.5 text-sm font-medium text-ink">
             {statusToast}
           </div>
         </div>

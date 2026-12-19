@@ -84,30 +84,32 @@ describe('ScriptList', () => {
     expect(screen.queryByTestId('folder-sheet')).toBeNull(); // 完成后退出
   });
 
-  it('卡片有点按反馈（active 轻缩放）', () => {
+  it('卡片同时提供编辑与拍摄按钮', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
-    expect(screen.getByTestId('content-1').parentElement!.className).toContain('active:scale-[0.96]');
+    const card = within(screen.getByTestId('content-1').parentElement!);
+    expect(card.getByRole('button', { name: '编辑稿件' })).toBeEnabled();
+    expect(card.getByRole('button', { name: '标记为已拍摄' })).toBeEnabled();
   });
 
-  it('highlightId 指定的卡片带「最近打开」高亮（静态金边）', () => {
+  it('highlightId 指定的卡片带「最近打开」高亮', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} highlightId="2" onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     const card2 = screen.getByTestId('content-2').parentElement!;
-    expect(card2.className).toContain('border-accent/45');
+    expect(card2.className).toContain('current');
     const card1 = screen.getByTestId('content-1').parentElement!;
-    expect(card1.className).not.toContain('border-accent/45');
+    expect(card1.className).not.toContain('current');
   });
 
-  it('卡片显示字数与预计口播时长（按传入速度估算）', () => {
+  it('卡片只有摘要，不展示字数与预计时长', () => {
     render(
-      <ScriptList scripts={scripts} filmedIds={new Set()} speed={160} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
+      <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
-    // 「今天介绍产品」6 个可读字 @ 160 字/分 → 2.25s → 向下取整 00:02
-    expect(screen.getByText('6字')).toBeInTheDocument();
-    expect(screen.getByText(/约00:02/)).toBeInTheDocument();
+    expect(screen.queryByText('6字')).toBeNull();
+    expect(screen.queryByText(/约00:02/)).toBeNull();
+    expect(screen.getByTestId('content-1')).toHaveTextContent('今天介绍产品');
   });
 
   it('不再显示搜索框，直接展示稿件', () => {
@@ -134,7 +136,7 @@ describe('ScriptList', () => {
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={onOpen} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     fireEvent.click(screen.getByText('视频脚本'));
-    expect(onOpen).toHaveBeenCalledWith('1');
+    expect(onOpen).toHaveBeenCalledWith('1', ['1', '2']);
   });
 
   it('删除按钮触发退场动画，动画结束后才调用 onDelete（无确认弹窗）', () => {
@@ -142,7 +144,8 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={onDelete} onCreate={() => {}} />
     );
-    fireEvent.click(screen.getByTestId('delete-1'));
+    fireEvent.click(screen.getByTestId('content-1').parentElement!.querySelector('[aria-label="稿件操作"]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除稿件' }));
     // 退场动画播放中，尚未真正删除
     expect(onDelete).not.toHaveBeenCalled();
     fireEvent(screen.getByTestId('content-1').parentElement!, new Event('animationend', { bubbles: true }));
@@ -188,20 +191,21 @@ describe('ScriptList', () => {
     expect(screen.getByText(/暂无稿件/)).toBeInTheDocument();
   });
 
-  it('filmedIds 受控：已标记稿件显示绿标', () => {
+  it('filmedIds 受控：待拍与已拍摄分组展示', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set(['1'])} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
-    // 已拍摄稿件标题带 line-through
-    const title = screen.getByText('视频脚本');
-    expect(title.closest('h3')!.className).toContain('line-through');
+    const group = screen.getByText('视频脚本').closest('section')!;
+    expect(group).toHaveTextContent('已拍摄01');
+    expect(within(group).getByLabelText('取消已拍摄标记')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('会议发言').closest('section')).toHaveTextContent('待拍01');
   });
 
   it('排序偏好持久化到 localStorage', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    fireEvent.click(screen.getByRole('button', { name: '标题' }));
+    chooseSort('标题');
     const stored = JSON.parse(localStorage.getItem('prompter_sort')!);
     expect(stored.sort).toBe('title');
     expect(stored.asc).toBe(false);
@@ -212,10 +216,10 @@ describe('ScriptList', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    // 直出按钮中「字数」处于选中态且指示「升序」
     const charsBtn = screen.getByRole('button', { name: '字数 升序' });
-    expect(charsBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: '日期' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(charsBtn);
+    expect(screen.getByRole('menuitemradio', { name: '字数' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: '日期' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('排序记忆在组件重新挂载后保留（往返测试）', () => {
@@ -223,14 +227,14 @@ describe('ScriptList', () => {
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
     // 切换到标题排序
-    fireEvent.click(screen.getByRole('button', { name: '标题' }));
+    chooseSort('标题');
     unmount();
 
     // 重新挂载 — 模拟返回页面
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} onDeleteAll={() => {}} />
     );
-    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('星标稿件稳定置顶（组内保持日期排序）', () => {
@@ -251,7 +255,8 @@ describe('ScriptList', () => {
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleStar={onToggleStar} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     // 卡片星标按钮（aria-label，避开 chips 行的「星标」文本）
-    fireEvent.click(screen.getAllByLabelText('星标')[0]);
+    fireEvent.click(screen.getAllByLabelText('稿件操作')[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: '星标' }));
     expect(onToggleStar).toHaveBeenCalledWith('1');
   });
 
@@ -312,30 +317,29 @@ describe('ScriptList', () => {
     );
     const trigger = screen.getByLabelText('筛选');
     expect(trigger).toHaveTextContent('全部稿件');
-    expect(trigger).toHaveTextContent('2');
+    expect(document.querySelector('.title small')).toHaveTextContent('02');
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('menuitemradio', { name: '口播' }));
     const updated = screen.getByLabelText('筛选');
     expect(updated).toHaveTextContent('口播');
-    expect(updated).toHaveTextContent('1');
+    expect(document.querySelector('.title small')).toHaveTextContent('01');
   });
 
-  it('直出排序按钮：点选切换依据，再次点击已选切换升降序', () => {
+  it('排序菜单可切换排序依据和方向', () => {
     render(
       <ScriptList scripts={scripts} filmedIds={new Set()} onToggleFilmed={() => {}} onOpen={() => {}} onEdit={() => {}} onDelete={() => {}} onCreate={() => {}} />
     );
     const order = () => [...document.querySelectorAll('[data-testid^="content-"]')].map((el) => el.getAttribute('data-testid'));
     // 点击「标题」→ 标题降序：「视频脚本」在前（拼音序大于「会议发言」）
-    fireEvent.click(screen.getByRole('button', { name: '标题' }));
-    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-pressed', 'true');
+    chooseSort('标题');
+    expect(screen.getByRole('button', { name: '标题 降序' })).toHaveAttribute('aria-expanded', 'false');
     expect(order()).toEqual(['content-1', 'content-2']);
-    // 再次点击「标题」→ 切换为升序
-    fireEvent.click(screen.getByRole('button', { name: '标题 降序' }));
-    expect(screen.getByRole('button', { name: '标题 升序' })).toHaveAttribute('aria-pressed', 'true');
+    chooseSort('升序');
+    expect(screen.getByRole('button', { name: '标题 升序' })).toHaveAttribute('aria-expanded', 'false');
     expect(order()).toEqual(['content-2', 'content-1']);
     // 切换到「字数」→ 默认降序（6字 在 5字 前）
-    fireEvent.click(screen.getByRole('button', { name: '字数' }));
-    expect(screen.getByRole('button', { name: '字数 降序' })).toHaveAttribute('aria-pressed', 'true');
+    chooseSort('字数');
+    expect(screen.getByRole('button', { name: '字数 降序' })).toHaveAttribute('aria-expanded', 'false');
     expect(order()).toEqual(['content-1', 'content-2']);
   });
 
@@ -390,7 +394,7 @@ describe('ScriptList regressions', () => {
     render(<ScriptList {...props} scripts={[{ ...scripts[0], createdAt: 1 }, { ...scripts[1], createdAt: 2 }]} />);
     const order = () => screen.getAllByTestId(/^content-/).map((el) => el.dataset.testid);
     expect(order()).toEqual(['content-2', 'content-1']);
-    fireEvent.click(screen.getByRole('button', { name: '日期 降序' }));
+    chooseSort('升序');
     expect(order()).toEqual(['content-1', 'content-2']);
   });
 
@@ -398,7 +402,7 @@ describe('ScriptList regressions', () => {
     let measurements = 0;
     const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
       measurements++;
-      return this.parentElement?.classList.contains('grid') ? Array.from(this.parentElement.children).indexOf(this) * 200 : 0;
+      return this.parentElement?.tagName === 'SECTION' ? Array.from(this.parentElement.children).indexOf(this) * 200 : 0;
     });
     const animate = vi.fn(() => ({ cancel: vi.fn() }));
     Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
@@ -409,7 +413,7 @@ describe('ScriptList regressions', () => {
       expect(measurements).toBe(0);
       fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
       expect(measurements).toBe(0);
-      fireEvent.click(screen.getByRole('button', { name: '日期 降序' }));
+      chooseSort('升序');
       expect(animate).toHaveBeenCalledTimes(2);
       const firstFrames = animate.mock.calls[0] as unknown as [Keyframe[]];
       expect(firstFrames[0][0].transform).toBe('translate(0px, 200px)');
@@ -572,4 +576,25 @@ describe('稿件库导出与导入', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '知道了' }));
     expect(screen.queryByRole('dialog', { name: '导入失败' })).toBeNull();
   });
+});
+
+function chooseSort(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: /[升降]序$/ }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name }));
+}
+
+it('直接点击卡片上的文件夹名只移动该稿件，不打开提词', () => {
+  const onOpen = vi.fn();
+  const onMoveToFolder = vi.fn();
+  const items = [{ ...scripts[0], folder: '1111' }, { ...scripts[1], folder: '口播' }];
+  render(<ScriptList scripts={items} filmedIds={new Set()} onMoveToFolder={onMoveToFolder}
+    onOpen={onOpen} onToggleFilmed={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} onCreate={vi.fn()} />);
+  const label = screen.getByText('1111');
+  expect(label.closest('button')).toHaveAttribute('aria-haspopup', 'dialog');
+  expect(screen.getByTestId('content-1')).not.toContainElement(label);
+  fireEvent.click(label);
+  const picker = screen.getByRole('dialog', { name: '移动到文件夹' });
+  fireEvent.click(within(picker).getByText('口播'));
+  expect(onMoveToFolder).toHaveBeenCalledWith('1', '口播');
+  expect(onOpen).not.toHaveBeenCalled();
 });
