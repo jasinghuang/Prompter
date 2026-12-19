@@ -299,7 +299,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       <header className="sticky top-0 z-50 bg-canvas">
         <div className="listhead">
           <div className="row title">
-            <i className="grille" aria-hidden="true"/>
+            <img src={import.meta.env.BASE_URL + 'icon.svg'} alt="" width={28} height={28} className="shrink-0 rounded-lg" />
             <h1>{selectMode ? `已选 ${selected.size} 篇` : '我的稿件'}</h1>
             {!selectMode && <small>{String(filtered.length).padStart(2, '0')}</small>}
           </div>

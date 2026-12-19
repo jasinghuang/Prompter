@@ -587,13 +587,6 @@ small {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
 }
-.grille {
-  display: inline-block;
-  flex: none;
-  width: 30px;
-  height: 24px;
-  background: radial-gradient(circle, currentColor 1.5px, transparent 1.9px) 0 0/6px 6px;
-}
 .appbar,
 .listhead,
 .filterbar,
@@ -1306,7 +1299,6 @@ small {
   .listhead h1 {
     font-size: 22px;
   }
-  .listhead .grille,
   .save {
     display: none;
   }
