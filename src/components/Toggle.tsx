@@ -16,7 +16,7 @@ export function Toggle({ checked, onChange, label, icon }: Props) {
     <div className="flex items-center justify-between min-h-[50px]">
       <div className="flex items-center gap-2">
         {icon}
-        <span className="block text-sm font-medium text-ink">{label}</span>
+        <span className="block text-base font-medium text-ink">{label}</span>
       </div>
       <button
         type="button"

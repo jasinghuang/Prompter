@@ -300,7 +300,7 @@ export function ScriptEditor({
           {isBlankDraft ? <span>新建稿件</span> : <><span>{charCount}字</span><i/><time>约{estimatedDuration}</time></>}
           <span className="save">{saveState === 'saving' ? '保存中…' : '已自动保存'}</span>
         </div>
-        <div className="row">
+        <div className="row tools">
           {onCleanRulesChange && <button className="icon" onClick={() => setRulesModalOpen(true)} aria-label="屏蔽词规则">
             <Eraser/>
           </button>}
@@ -332,8 +332,8 @@ export function ScriptEditor({
             data-testid="inline-split-preview"
             className="mt-2 flex-1 editor-copy text-ink"
           >
-            <label className="flex min-h-11 items-center gap-2 text-sm text-secondary">
-              <input type="checkbox" className="size-4 accent-accent" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)}/>
+            <label className="flex min-h-11 items-center gap-2 text-base text-secondary">
+              <input type="checkbox" className="size-5 accent-accent" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)}/>
               保留原稿
             </label>
             {previewParts.length ? (
@@ -342,8 +342,8 @@ export function ScriptEditor({
                   {idx > 0 && (
                     <div data-testid={`split-divider-${idx + 1}`} className="my-5 flex select-none items-center gap-3">
                       <div className="h-px flex-1 border-t border-dashed border-accent/60" />
-                      <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium tracking-wide text-accent">
-                        <Scissors size={12} aria-hidden="true" />
+                      <span className="flex shrink-0 items-center gap-1.5 text-meta font-medium tracking-wide text-accent">
+                        <Scissors size={16} aria-hidden="true" />
                         第 {idx + 1} 篇
                       </span>
                       <div className="h-px flex-1 border-t border-dashed border-accent/60" />
@@ -386,7 +386,7 @@ export function ScriptEditor({
       </main>
 
       {/* Floating Bottom Dock Area */}
-      <div className="editor-dock z-40 mx-auto flex w-[min(calc(100vw-1.5rem),27.5rem)] flex-col gap-2.5">
+      <div className="editor-dock z-40 mx-auto flex w-[min(calc(100%-1.5rem),27.5rem)] flex-col gap-2.5">
         {/* Transient simple toast */}
         {editorToast && (
           <div
@@ -394,7 +394,7 @@ export function ScriptEditor({
             aria-live="polite"
             className="toast-in-bottom pointer-events-none absolute inset-x-0 bottom-full mx-auto w-fit max-w-full"
           >
-            <div className="surface-dock rounded-full border border-ink/[0.1] px-4 py-2 text-xs font-medium text-text-primary">
+            <div className="surface-dock rounded-full border border-ink/[0.1] px-4 py-2 text-meta font-medium text-text-primary">
               {editorToast}
             </div>
           </div>
@@ -402,8 +402,8 @@ export function ScriptEditor({
 
         {/* Floating Keyword Pill Input (appears directly above split dock in keyword mode) */}
         {splitPreview && splitMode === 'keyword' && (
-          <div className="toast-in-bottom surface-dock flex h-12 items-center gap-3 rounded-full border border-accent/45 px-4">
-            <span className="shrink-0 text-sm text-text-muted">拆分词</span>
+          <div className="toast-in-bottom surface-dock flex h-12 items-center gap-2 rounded-full border border-accent/45 pl-4 pr-1">
+            <span className="shrink-0 text-base text-text-muted">拆分词</span>
             <input
               ref={keywordInputRef}
               type="text"
@@ -411,16 +411,16 @@ export function ScriptEditor({
               onChange={(e) => onSplitKeywordChange(e.target.value)}
               placeholder="输入拆分关键词"
               aria-label="拆分关键词"
-              className="min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none focus:outline-none focus-visible:outline-none"
+              className="h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-ink outline-none focus:outline-none focus-visible:outline-none"
             />
             {splitKeyword && (
               <button
                 type="button"
                 onClick={() => onSplitKeywordChange('')}
                 aria-label="清空拆分词"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
               >
-                <X size={14} />
+                <X size={22} />
               </button>
             )}
           </div>
@@ -439,14 +439,14 @@ export function ScriptEditor({
               title="退出拆分预览"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[background-color,color,transform] duration-150 hover:bg-ink/[0.08] hover:text-ink active:scale-[0.94]"
             >
-              <X size={18} />
+              <X size={24} />
             </button>
 
             <div
               role="group"
               aria-label="拆分方式"
               data-segmented-pill
-              className="flex shrink-0 items-center gap-0.5 rounded-full bg-canvas/80 p-1"
+              className="flex shrink-0 items-center gap-0.5 rounded-full bg-canvas/80 p-0.5"
             >
               {SPLIT_OPTIONS.map(({ value: v, label }) => {
                 const active = splitMode === v;
@@ -456,7 +456,7 @@ export function ScriptEditor({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onSplitModeChange(v)}
-                    className={`h-9 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
+                    className={`h-11 min-w-11 whitespace-nowrap rounded-full px-3.5 text-base font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
                       active
                         ? 'bg-ink/[0.14] text-ink'
                         : 'text-text-muted hover:bg-ink/[0.06] hover:text-ink'
@@ -476,7 +476,7 @@ export function ScriptEditor({
                 if (keepOriginal) onSave(script.id, title, content);
                 onSplit(content, { keepOriginal });
               }}
-              className={`ml-auto flex h-11 min-w-0 shrink-0 items-center justify-center rounded-full px-4 text-sm font-semibold transition-[background-color,color,transform] duration-150 ${
+              className={`ml-auto flex h-12 min-w-0 items-center justify-center rounded-full px-3 text-base font-semibold transition-[background-color,color,transform] duration-150 ${
                 splitDisabled
                   ? 'bg-ink/[0.07] text-text-muted'
                   : 'bg-ink text-canvas hover:bg-ink/90 active:scale-[0.96]'
@@ -490,12 +490,12 @@ export function ScriptEditor({
             <button onMouseDown={(e) => e.preventDefault()} onClick={handlePasteButton} className="tool-label">
               <ClipboardPaste/><span>粘贴</span>
             </button>
-            <button className="tool-label" aria-label="选择分组" title={folder || '未归入文件夹'}
+            <button className="tool-label folder-tool" aria-label="选择分组" title={folder || '未归入文件夹'}
               onClick={() => { setNewFolderOpen(false); setFolderModalOpen(true); }}>
               <Folder/><span>{folder || '未归入文件夹'}</span>
             </button>
             <button className="action-primary" onClick={() => setSplitPreview(true)} aria-label="智能拆分">
-              <Scissors size={15}/>拆分
+              <Scissors/>拆分
             </button>
           </nav>
         )}
@@ -507,16 +507,16 @@ export function ScriptEditor({
           <div data-testid="editor-folder-sheet" className="surface-raised relative flex max-h-[72dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 flex items-center justify-between border-b border-ink/[0.06] px-6 py-4">
               <h3 className="flex items-center gap-2 text-section-title text-ink">
-                <Folder size={16} className="text-accent" />
+                <Folder size={22} className="text-accent" />
                 归入文件夹
               </h3>
               <button
                 type="button"
                 onClick={() => setFolderModalOpen(false)}
                 aria-label="关闭分组选择"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
+                className="flex size-12 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
               >
-                <X size={18} />
+                <X size={24} />
               </button>
             </header>
 
@@ -527,7 +527,7 @@ export function ScriptEditor({
                   onFolderChange(null);
                   setFolderModalOpen(false);
                 }}
-                className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
+                className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-base transition-colors ${
                   !folder ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
                 }`}
               >
@@ -545,7 +545,7 @@ export function ScriptEditor({
                       onFolderChange(f);
                       setFolderModalOpen(false);
                     }}
-                    className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
+                    className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-base transition-colors ${
                       active ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
                     }`}
                   >
@@ -570,13 +570,13 @@ export function ScriptEditor({
                     }}
                     placeholder="新分组名"
                     aria-label="新分组名"
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-accent/60 bg-canvas px-3 text-sm text-ink focus:border-accent focus:outline-none focus-visible:outline-none"
+                    className="h-12 min-w-0 flex-1 rounded-xl border border-accent/60 bg-canvas px-3 text-base text-ink focus:border-accent focus:outline-none focus-visible:outline-none"
                   />
                   <button
                     type="button"
                     onClick={commitNewFolder}
                     disabled={!newFolderName.trim()}
-                    className="action-primary h-11 shrink-0 rounded-xl px-4 text-xs"
+                    className="action-primary shrink-0 rounded-xl px-4"
                   >
                     确定
                   </button>
@@ -589,9 +589,9 @@ export function ScriptEditor({
                     setNewFolderOpen(true);
                   }}
                   aria-label="新建分组"
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-accent transition-colors hover:bg-ink/[0.08]"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-base font-medium text-accent transition-colors hover:bg-ink/[0.08]"
                 >
-                  <Plus size={15} />
+                  <Plus size={20} />
                   <span>新建分组…</span>
                 </button>
               )}

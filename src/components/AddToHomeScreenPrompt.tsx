@@ -50,11 +50,9 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
   const isIOS = detectIOS();
 
   return (
-    <div className="toast-in-bottom surface-dock glass-surface fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[90] flex w-[92vw] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-ink/[0.1] p-4">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-dim">
-        <Share size={18} className="text-accent" />
-      </div>
-      <div className="flex-1 text-sm leading-snug text-secondary">
+    <div className="toast-in-bottom surface-dock glass-surface fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-[90] grid w-[92vw] max-w-md -translate-x-1/2 grid-cols-[1fr_auto_auto] items-center gap-2 rounded-2xl border border-ink/[0.1] p-3">
+      <div className="col-span-2 flex items-center gap-2 text-support leading-snug text-secondary sm:col-span-1">
+        <Share size={22} className="shrink-0 text-accent" />
         {isIOS
           ? '点 Safari 底部「分享」→「添加到主屏幕」，以后像 App 一样全屏打开'
           : '安装到主屏幕，以后全屏打开'}
@@ -62,7 +60,7 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
       <button
         type="button"
         onClick={isIOS ? dismiss : install}
-        className="flex h-11 shrink-0 items-center justify-center rounded-full bg-accent px-4 text-xs font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]"
+        className="col-span-3 row-start-2 flex h-11 items-center justify-center rounded-full bg-accent px-4 text-control sm:col-span-1 sm:row-start-auto font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]"
       >
         {isIOS ? '知道了' : '安装'}
       </button>
@@ -70,9 +68,9 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
         type="button"
         onClick={dismiss}
         aria-label="关闭"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.94]"
+        className="col-start-3 row-start-1 flex size-11 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.94]"
       >
-        <X size={16} />
+        <X size={22} />
       </button>
     </div>
   );

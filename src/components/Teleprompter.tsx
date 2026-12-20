@@ -552,12 +552,12 @@ export function Teleprompter({
     <div className={`reader view-enter ${isPlaying ? 'running' : ''} ${showSettings ? 'configuring' : ''}`}>
       {showOnboarding && (
         <div
-          className="absolute inset-0 z-[80] flex items-center justify-center bg-canvas/85 px-6"
+          className="absolute inset-0 z-[80] flex items-center justify-center bg-canvas/85 p-3"
           onClick={dismissOnboarding}
         >
-          <div className="surface-raised glass-surface w-full max-w-xs rounded-3xl border border-ink/[0.09] px-7 py-6 text-center">
+          <div className="surface-raised glass-surface max-h-full w-full max-w-sm overflow-y-auto rounded-3xl border border-ink/[0.09] p-5 text-center">
             <h2 className="text-page-title text-ink">提词操作</h2>
-            <div className="mt-5 space-y-3 text-sm text-secondary">
+            <div className="mt-5 space-y-3 text-base text-secondary">
               <div className="flex items-center justify-between gap-4">
                 <span>开始 / 暂停</span>
                 <span className="font-medium text-text-primary">轻点屏幕 · 空格</span>
@@ -613,7 +613,7 @@ export function Teleprompter({
               <FileText size={26} className="text-ink/30" />
             </div>
             <p className="text-section-title text-ink">这篇稿件还没有内容</p>
-            <p className="mt-1.5 text-sm text-secondary">请返回稿件列表编辑后再开始提词</p>
+            <p className="mt-1.5 text-base text-secondary">请返回稿件列表编辑后再开始提词</p>
             <button type="button" onClick={handleBack} className="action-primary mt-6">
               返回稿件列表
             </button>
@@ -698,7 +698,7 @@ export function Teleprompter({
       {activeToast && !showSettings && (
         <div
           role="status"
-          className="toast-in surface-dock pointer-events-none absolute inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-40 mx-auto w-fit max-w-[94%] rounded-full px-4 py-2 text-xs"
+          className="toast-in surface-dock pointer-events-none absolute inset-x-0 top-[calc(3.75rem+var(--safe-top-bar))] z-40 mx-auto w-fit max-w-[94%] rounded-full px-4 py-2 text-meta"
         >
           {activeToast}
         </div>

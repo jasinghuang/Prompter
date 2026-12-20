@@ -200,7 +200,7 @@ export function ScriptCard({
                     <button
                       role="menuitem"
                       key={label}
-                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-ink/5 ${run === beginExit ? 'text-danger' : ''}`}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-base hover:bg-ink/5 ${run === beginExit ? 'text-danger' : ''}`}
                       onClick={() => {
                         close();
                         run();

@@ -21,7 +21,7 @@ export function StorageNotice({ items }: { items: Item[] }) {
             : `本地${label}存在异常数据，已加载可读取的内容。修复保存前会保留原始备份。`;
         return (
           <div key={label} className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 basis-48 text-sm leading-relaxed text-text-primary">{message}</p>
+            <p className="min-w-0 flex-1 basis-48 text-base leading-relaxed text-text-primary">{message}</p>
             <button
               onClick={retrySave}
               aria-label={`${action}${label}`}
