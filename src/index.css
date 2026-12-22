@@ -343,9 +343,10 @@ textarea::placeholder {
   color: var(--color-text-muted);
 }
 
-.modal-frame input:not([type='checkbox']):focus-visible {
-  outline: 2px solid var(--red);
-  outline-offset: 2px;
+.modal-frame input:not([type]):focus-visible,
+.modal-frame input[type='text']:focus-visible {
+  outline: none;
+  border-color: var(--red);
 }
 button:disabled {
   cursor: default;

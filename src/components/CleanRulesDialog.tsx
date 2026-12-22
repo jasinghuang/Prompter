@@ -56,10 +56,6 @@ export function CleanRulesDialog({
         </header>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          <p className="text-support leading-relaxed text-secondary">
-            命中规则的内容会在编辑页标出删除线且不计入字数，提词播放时自动跳过。行首词（如 <span className="font-mono text-ink">注：</span>）屏蔽整行，中英文冒号自动兼容。
-          </p>
-
           {/* Add new rule input */}
           <div className="flex items-center gap-2">
             <input
