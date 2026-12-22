@@ -49,7 +49,7 @@ export function CleanRulesDialog({
             type="button"
             onClick={onClose}
             aria-label="关闭屏蔽词规则"
-            className="flex size-12 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
+            className="icon-action flex size-12 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
           >
             <X size={24} />
           </button>
@@ -79,7 +79,7 @@ export function CleanRulesDialog({
               onClick={() => addRule(draft)}
               className="action-primary shrink-0 rounded-xl px-4"
             >
-              <Plus size={15} />
+              <Plus size={22} />
               添加
             </button>
           </div>
@@ -109,7 +109,7 @@ export function CleanRulesDialog({
                       aria-label={`删除规则 ${rule}`}
                       className="flex size-12 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-danger-muted hover:text-danger"
                     >
-                      <Trash2 size={21} />
+                      <Trash2 size={22} />
                     </button>
                   </li>
                 ))}

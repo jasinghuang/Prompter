@@ -3,7 +3,7 @@ import { Undo2 } from 'lucide-react';
 
 import { ScriptList, type LibraryImportMode } from './components/ScriptList';
 import { StorageNotice } from './components/StorageNotice';
-import { ScriptEditor, type SplitOptions } from './components/ScriptEditor';
+import { ScriptEditor } from './components/ScriptEditor';
 import { Teleprompter } from './components/Teleprompter';
 import { AddToHomeScreenPrompt } from './components/AddToHomeScreenPrompt';
 import { useScripts } from './store/useScripts';
@@ -189,7 +189,7 @@ export default function App() {
     setView('editor');
   };
 
-  const handleSplit = (content: string, options?: SplitOptions) => {
+  const handleSplit = (content: string) => {
     if (!active) return;
     const segments =
       settings.splitMode === 'keyword' && settings.splitKeyword
@@ -201,9 +201,7 @@ export default function App() {
       const title = lines[0].trim();
       importScript(title, seg, active.folder); // 拆分产物继承父稿件分组
     }
-    if (options?.keepOriginal === false) {
-      deleteScript(active.id);
-    }
+    deleteScript(active.id);
     setView('list');
     showStatus(`已拆分为 ${segments.length} 篇稿件`);
   };
@@ -341,7 +339,7 @@ export default function App() {
             type="button"
             onClick={handleUndoDelete}
             aria-label="撤销删除"
-            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-muted px-4 text-base font-semibold text-accent transition-[background-color,transform] duration-150 hover:bg-accent/25 active:scale-[0.95]"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-muted px-4 text-base font-semibold text-accent transition-[background-color,scale] duration-150 hover:bg-accent/25 active:scale-[0.96]"
           >
             <Undo2 size={20} />
             撤销删除

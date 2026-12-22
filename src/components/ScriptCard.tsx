@@ -177,7 +177,7 @@ export function ScriptCard({
             aria-label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
             aria-pressed={isFilmed}
           >
-            <CircleCheck fill={isFilmed ? 'var(--ink)' : 'none'} />
+            <CircleCheck />
           </button>
           <button className="icon" onClick={() => onEdit(script.id)} aria-label="编辑稿件">
             <Edit3 />

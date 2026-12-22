@@ -124,7 +124,7 @@ describe('ScriptEditor', () => {
     const confirmBtn = screen.getByRole('button', { name: '拆成 3 篇' });
     expect(confirmBtn).not.toBeDisabled();
     fireEvent.click(confirmBtn);
-    expect(onSplit).toHaveBeenCalledWith(text, { keepOriginal: true });
+    expect(onSplit).toHaveBeenCalledWith(text);
   });
 
   it('原位拆分预览：点左侧 × 退出预览回到正文编辑', () => {
@@ -325,6 +325,6 @@ describe('拆分中的屏蔽预览', () => {
     expect(keyword).toHaveClass('bg-accent-muted');
     expect(keyword.closest('[data-masked]')).toHaveTextContent('主持人：你好');
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
-    expect(onSplit).toHaveBeenCalledWith(content, { keepOriginal: true });
+    expect(onSplit).toHaveBeenCalledWith(content);
   });
 });

@@ -67,10 +67,10 @@ export function CameraMirror({ open, onClose }: Props) {
   return (
     <Dialog label="前置镜子" onClose={onClose}>
       <div
-        className="surface-raised relative aspect-square h-[72%] max-w-[66%] overflow-hidden rounded-[24px] border border-ink/[0.12] bg-surface landscape:aspect-[16/10] landscape:h-[75%] landscape:max-w-[80%]"
+        className="camera-preview surface-raised relative overflow-hidden rounded-[24px] border border-ink/[0.12] bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
-        <video ref={videoRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+        <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
         {status !== 'ready' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-support text-secondary">
             {status === 'loading' ? (
@@ -98,7 +98,7 @@ export function CameraMirror({ open, onClose }: Props) {
           type="button"
           onClick={onClose}
           aria-label="关闭镜子"
-          className="absolute right-3 top-3 flex size-12 items-center justify-center rounded-full border border-ink/15 bg-black/55 text-white transition-[background-color,transform] duration-150 hover:bg-black/75 active:scale-[0.94]"
+          className="icon-action absolute right-3 top-3 flex size-12 items-center justify-center rounded-full border border-ink/15 bg-black/55 text-white transition-[background-color,scale] duration-150 hover:bg-black/75 active:scale-[0.96]"
         >
           <X size={24} />
         </button>

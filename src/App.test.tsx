@@ -35,14 +35,14 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByLabelText('返回')).toBeInTheDocument());
   });
 
-  it('空行模式拆分：按空行切分为多篇并返回列表（替换原稿）', async () => {
+  it('空行模式拆分默认替换原稿且不显示保留选项', async () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /新建稿件/ }));
     fireEvent.change(screen.getByPlaceholderText('在此输入或粘贴提词稿件...'), {
       target: { value: '标题甲\n内容甲\n\n标题乙\n内容乙' },
     });
     fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
-    fireEvent.click(screen.getByLabelText('保留原稿'));
+    expect(screen.queryByLabelText('保留原稿')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
@@ -60,7 +60,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: '智能拆分' }));
     fireEvent.click(screen.getByRole('button', { name: '关键词' }));
     fireEvent.change(screen.getByPlaceholderText('输入拆分关键词'), { target: { value: '主持人：' } });
-    fireEvent.click(screen.getByLabelText('保留原稿'));
+    expect(screen.queryByLabelText('保留原稿')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 600)); }); // 冲掉防抖保存
     expect(screen.queryByText(/暂无稿件/)).toBeNull();
@@ -79,8 +79,8 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: '拆成 2 篇' }));
     await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     const scripts = JSON.parse(localStorage.getItem('prompter_scripts')!);
-    expect(scripts).toHaveLength(3);
-    expect(scripts[2].title).toBe('批次');
+    expect(scripts).toHaveLength(2);
+    expect(scripts.some((script: { id: string }) => script.id === '1')).toBe(false);
     expect(scripts.every((s: { folder?: string }) => s.folder === '带货')).toBe(true);
   });
 

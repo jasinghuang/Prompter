@@ -60,7 +60,7 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
       <button
         type="button"
         onClick={isIOS ? dismiss : install}
-        className="col-span-3 row-start-2 flex h-11 items-center justify-center rounded-full bg-accent px-4 text-control sm:col-span-1 sm:row-start-auto font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]"
+        className="col-span-3 row-start-2 flex h-11 items-center justify-center rounded-full bg-accent px-4 text-control sm:col-span-1 sm:row-start-auto font-semibold text-canvas transition-[background-color,scale] duration-150 hover:bg-accent-bright active:scale-[0.96]"
       >
         {isIOS ? '知道了' : '安装'}
       </button>
@@ -68,7 +68,7 @@ export function AddToHomeScreenPrompt({ onVisibilityChange }: Props = {}) {
         type="button"
         onClick={dismiss}
         aria-label="关闭"
-        className="col-start-3 row-start-1 flex size-11 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.94]"
+        className="icon-action col-start-3 row-start-1 flex size-11 items-center justify-center rounded-full text-text-muted transition-[background-color,color,scale] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.96]"
       >
         <X size={22} />
       </button>

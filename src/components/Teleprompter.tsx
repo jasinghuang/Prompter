@@ -532,7 +532,7 @@ export function Teleprompter({
         {settings.dark ? <Sun /> : <Moon />}
       </button>
       <button
-        className="icon"
+        className="icon filmed"
         aria-label={isFilmed ? '取消已拍摄标记' : '标记为已拍摄'}
         aria-pressed={isFilmed}
         onClick={() => {

@@ -37,10 +37,10 @@ describe('SettingsPanel', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ textAlign: 'center' }));
   });
 
-  it('镜像开关点击切换', () => {
+  it('点击镜像开关的文字也能切换', () => {
     const onChange = vi.fn();
     render(<SettingsPanel {...baseProps} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('switch', { name: '镜像翻转' }));
+    fireEvent.click(screen.getByText('镜像翻转'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ mirror: true }));
   });
 

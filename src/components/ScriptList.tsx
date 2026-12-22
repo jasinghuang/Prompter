@@ -308,7 +308,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
               <button
                 type="button"
                 onClick={exitSelectMode}
-                className="flex h-[var(--action-size)] items-center rounded-full px-4 text-base font-semibold text-ink/80 transition-[background-color,color,transform] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.95]"
+                className="flex h-[var(--action-size)] items-center rounded-full px-4 text-base font-semibold text-ink/80 transition-[background-color,color,scale] duration-150 hover:bg-ink/10 hover:text-ink active:scale-[0.96]"
               >
                 完成
               </button>
@@ -406,7 +406,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
             <button
               type="button"
               onClick={selectAllVisible}
-              className="flex h-[var(--action-size)] shrink-0 items-center rounded-full border border-ink/[0.08] bg-ink/[0.05] px-4 text-control font-medium text-ink/80 transition-[background-color,color,transform] duration-150 hover:bg-ink/[0.1] hover:text-ink active:scale-[0.95]"
+              className="flex h-[var(--action-size)] shrink-0 items-center rounded-full border border-ink/[0.08] bg-ink/[0.05] px-4 text-control font-medium text-ink/80 transition-[background-color,color,scale] duration-150 hover:bg-ink/[0.1] hover:text-ink active:scale-[0.96]"
             >
               全选
             </button>
@@ -415,7 +415,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                 type="button"
                 onClick={() => setMovingId(BATCH_MOVE)}
                 disabled={selected.size === 0}
-                className="flex h-[var(--action-size)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium text-accent transition-[background-color,color,transform] duration-150 hover:bg-accent/15 active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex h-[var(--action-size)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium text-accent transition-[background-color,color,scale] duration-150 hover:bg-accent/15 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <FolderInput size={20} /> 移动到文件夹
               </button>
@@ -423,7 +423,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                 type="button"
                 onClick={() => setConfirmBatchDelete(true)}
                 disabled={selected.size === 0}
-                className="flex h-[var(--action-size)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium text-danger transition-[background-color,color,transform] duration-150 hover:bg-danger-muted hover:text-danger active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-30"
+                className="flex h-[var(--action-size)] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium text-danger transition-[background-color,color,scale] duration-150 hover:bg-danger-muted hover:text-danger active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-30"
               >
                 <Trash2 size={20} /> 删除所选 {selected.size}
               </button>
@@ -548,7 +548,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
           <div className="list">
             {[pending, filmed].map((group, i) => group.length > 0 && (
               <section key={i}>
-                <h2 className="groupTitle">{i ? '已拍摄' : '待拍'}<small>{String(group.length).padStart(2, '0')}</small></h2>
+                <h2 className={`groupTitle${i ? ' filmed-group' : ''}`}>{i === 1 && <Check size={18} aria-hidden="true" />}{i ? '已拍摄' : '待拍'}<small>{String(group.length).padStart(2, '0')}</small></h2>
                 {group.map((s, index) => (
                   <div
                     key={s.id}
@@ -587,15 +587,15 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       {confirmClear && (
         <Dialog label="确认清空全部稿件" onClose={() => setConfirmClear(false)}>
           <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
-            <header className="shrink-0 px-7 pt-7">
+            <header className="shrink-0 px-6 pt-6">
               <h3 className="text-page-title text-ink">确认清空全部稿件？</h3>
             </header>
-            <div className="overflow-y-auto px-7 py-3">
+            <div className="overflow-y-auto px-6 py-3">
               <p className="text-base leading-relaxed text-secondary">将删除全部 {scripts.length} 篇稿件，此操作不可撤销。</p>
             </div>
-            <footer className="shrink-0 flex gap-2.5 px-7 pb-7 pt-2">
-              <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
-              <button type="button" onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-base font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]">确认清空</button>
+            <footer className="shrink-0 flex gap-2.5 px-6 pb-6 pt-2">
+              <button type="button" onClick={() => setConfirmClear(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,scale] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
+              <button type="button" onClick={() => { onDeleteAll?.(); setConfirmClear(false); }} className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-base font-semibold text-canvas transition-[background-color,scale] duration-150 hover:bg-accent-bright active:scale-[0.96]">确认清空</button>
             </footer>
           </div>
         </Dialog>
@@ -605,14 +605,14 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       {confirmBatchDelete && (
         <Dialog label="确认删除所选稿件" onClose={() => setConfirmBatchDelete(false)}>
           <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
-            <header className="shrink-0 px-7 pt-7">
+            <header className="shrink-0 px-6 pt-6">
               <h3 className="text-page-title text-ink">确认删除所选 {selected.size} 篇？</h3>
             </header>
-            <div className="overflow-y-auto px-7 py-3">
+            <div className="overflow-y-auto px-6 py-3">
               <p className="text-base leading-relaxed text-secondary">删除后 5 秒内可通过「撤销删除」整批恢复。</p>
             </div>
-            <footer className="shrink-0 flex gap-2.5 px-7 pb-7 pt-2">
-              <button type="button" onClick={() => setConfirmBatchDelete(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
+            <footer className="shrink-0 flex gap-2.5 px-6 pb-6 pt-2">
+              <button type="button" onClick={() => setConfirmBatchDelete(false)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,scale] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
               <button
                 type="button"
                 onClick={() => {
@@ -620,7 +620,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                   setConfirmBatchDelete(false);
                   exitSelectMode();
                 }}
-                className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-base font-semibold text-canvas transition-[background-color,transform] duration-150 hover:bg-accent-bright active:scale-[0.96]"
+                className="min-h-11 flex-1 rounded-xl bg-danger py-2.5 text-base font-semibold text-canvas transition-[background-color,scale] duration-150 hover:bg-accent-bright active:scale-[0.96]"
               >
                 确认删除
               </button>
@@ -695,12 +695,12 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
               />
             </div>
             <footer className="shrink-0 flex gap-2.5 px-6 pb-6 pt-1">
-              <button type="button" onClick={() => setCreatingFolder(null)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
+              <button type="button" onClick={() => setCreatingFolder(null)} className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,scale] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]">取消</button>
               <button
                 type="button"
                 onClick={handleCreateFolder}
                 disabled={!newFolderName.trim()}
-                className="min-h-11 flex-1 rounded-xl bg-accent py-2.5 text-base font-semibold text-canvas transition-[background-color,opacity,transform] duration-150 enabled:hover:bg-accent-bright active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35"
+                className="min-h-11 flex-1 rounded-xl bg-accent py-2.5 text-base font-semibold text-canvas transition-[background-color,opacity,scale] duration-150 enabled:hover:bg-accent-bright active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-35"
               >
                 创建
               </button>
@@ -713,10 +713,10 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       {pendingImport && (
         <Dialog label="导入稿件库" onClose={() => setPendingImport(null)}>
           <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
-            <header className="shrink-0 px-7 pt-7">
+            <header className="shrink-0 px-6 pt-6">
               <h3 className="text-page-title text-ink">导入稿件库</h3>
             </header>
-            <div className="space-y-1.5 overflow-y-auto px-7 py-3 text-base leading-relaxed text-secondary">
+            <div className="space-y-1.5 overflow-y-auto px-6 py-3 text-base leading-relaxed text-secondary">
               <p>
                 解析到 <span className="font-semibold text-ink">{pendingImport.scripts.length}</span> 篇稿件
                 {pendingImport.filmedIds.length > 0 ? `（含 ${pendingImport.filmedIds.length} 篇已拍摄）` : ''}。
@@ -728,7 +728,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                 <p className="text-meta text-text-muted">已跳过 {pendingImport.skippedCount} 条格式异常记录。</p>
               )}
             </div>
-            <footer className="shrink-0 flex flex-col gap-2 px-7 pb-7 pt-2">
+            <footer className="shrink-0 flex flex-col gap-2 px-6 pb-6 pt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -743,7 +743,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                 <button
                   type="button"
                   onClick={() => setPendingImport(null)}
-                  className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl border border-ink/[0.08] bg-ink/[0.05] py-2.5 text-base font-semibold text-ink transition-[background-color,scale] duration-150 hover:bg-ink/[0.1] active:scale-[0.96]"
                 >
                   取消
                 </button>
@@ -753,7 +753,7 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
                     onImportLibrary?.(pendingImport, 'replace');
                     setPendingImport(null);
                   }}
-                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-2.5 text-base font-semibold text-danger transition-[background-color,transform] duration-150 hover:bg-red-500/25 active:scale-[0.96]"
+                  className="min-h-11 flex-1 rounded-xl bg-danger-muted py-2.5 text-base font-semibold text-danger transition-[background-color,scale] duration-150 hover:bg-red-500/25 active:scale-[0.96]"
                 >
                   覆盖全部
                 </button>
@@ -767,17 +767,17 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       {importError && (
         <Dialog label="导入失败" onClose={() => setImportError(null)}>
           <div className="glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
-            <header className="shrink-0 px-7 pt-7">
+            <header className="shrink-0 px-6 pt-6">
               <h3 className="text-page-title text-ink">导入失败</h3>
             </header>
-            <div className="overflow-y-auto px-7 py-3">
+            <div className="overflow-y-auto px-6 py-3">
               <p className="text-base leading-relaxed text-secondary">{importError}</p>
             </div>
-            <footer className="shrink-0 px-7 pb-7 pt-2">
+            <footer className="shrink-0 px-6 pb-6 pt-2">
               <button
                 type="button"
                 onClick={() => setImportError(null)}
-                className="min-h-11 w-full rounded-xl border border-ink/[0.08] bg-ink/[0.08] py-2.5 text-base font-semibold text-ink transition-[background-color,transform] duration-150 hover:bg-ink/[0.14] active:scale-[0.96]"
+                className="min-h-11 w-full rounded-xl border border-ink/[0.08] bg-ink/[0.08] py-2.5 text-base font-semibold text-ink transition-[background-color,scale] duration-150 hover:bg-ink/[0.14] active:scale-[0.96]"
               >
                 知道了
               </button>
@@ -803,7 +803,7 @@ function ActionMenuItem({ icon, label, danger, disabled, onClick }: {
       role="menuitem"
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-control transition-[background-color,color,transform] duration-120 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-35 ${
+      className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-control transition-[background-color,color,scale] duration-120 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-35 ${
         danger
           ? 'text-danger hover:bg-danger-muted hover:text-danger'
           : 'text-ink/85 hover:bg-ink/[0.08] hover:text-ink'
@@ -827,7 +827,7 @@ function MenuOption({ icon, label, checked, onClick }: {
       role="menuitemradio"
       aria-checked={checked}
       onClick={onClick}
-      className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-control transition-[background-color,color,transform] duration-120 active:scale-[0.98] ${
+      className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-control transition-[background-color,color,scale] duration-120 active:scale-[0.96] ${
         checked
           ? 'bg-accent/[0.1] text-ink'
           : 'text-ink/75 hover:bg-ink/[0.08] hover:text-ink'
@@ -852,7 +852,7 @@ function FolderOption({ label, count, active, isNew, onClick }: {
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-control transition-[background-color,color,transform] duration-150 active:scale-[0.98] ${
+      className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-control transition-[background-color,color,scale] duration-150 active:scale-[0.96] ${
         active
           ? 'bg-accent/[0.1] text-ink'
           : 'hover:bg-ink/[0.08]'

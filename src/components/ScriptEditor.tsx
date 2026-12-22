@@ -10,10 +10,6 @@ import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
 import { Dialog } from './Dialog';
 import { CleanRulesDialog } from './CleanRulesDialog';
 
-export interface SplitOptions {
-  keepOriginal?: boolean;
-}
-
 const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
   { value: 'paragraph', label: '空行' },
   { value: 'keyword', label: '关键词' },
@@ -43,8 +39,8 @@ interface Props {
   onAutoCleanOnPasteChange?: (enabled: boolean) => void;
   onSave: (id: string, title: string, content: string) => void;
   onBack: () => void;
-  /** 以编辑器当前内容拆分；options.keepOriginal=true 保留原稿，false 替换原稿 */
-  onSplit: (content: string, options?: SplitOptions) => void;
+  /** Replace the script with parts derived from the current editor content. */
+  onSplit: (content: string) => void;
 }
 
 const BODY_EDITOR_TYPO =
@@ -88,7 +84,6 @@ export function ScriptEditor({
   const [title, setTitle] = useState(script.title);
   const [content, setContent] = useState(script.content);
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
-  const [keepOriginal, setKeepOriginal] = useState(true);
   const [splitPreview, setSplitPreview] = useState(false);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
@@ -301,8 +296,8 @@ export function ScriptEditor({
           <span className="save">{saveState === 'saving' ? '保存中…' : '已自动保存'}</span>
         </div>
         <div className="row tools">
-          {onCleanRulesChange && <button className="icon" onClick={() => setRulesModalOpen(true)} aria-label="屏蔽词规则">
-            <Eraser/>
+          {onCleanRulesChange && <button className="tool-label rules-button" onClick={() => setRulesModalOpen(true)} aria-label="屏蔽词规则" aria-haspopup="dialog">
+            <Eraser aria-hidden="true" /><span>屏蔽词</span>
           </button>}
           <button className="donebtn" onClick={handleBack} title="返回">完成</button>
         </div>
@@ -332,10 +327,6 @@ export function ScriptEditor({
             data-testid="inline-split-preview"
             className="mt-2 flex-1 editor-copy text-ink"
           >
-            <label className="flex min-h-11 items-center gap-2 text-base text-secondary">
-              <input type="checkbox" className="size-5 accent-accent" checked={keepOriginal} onChange={(e) => setKeepOriginal(e.target.checked)}/>
-              保留原稿
-            </label>
             {previewParts.length ? (
               previewParts.map((part, idx) => (
                 <div key={idx}>
@@ -437,7 +428,7 @@ export function ScriptEditor({
               onClick={() => setSplitPreview(false)}
               aria-label="退出拆分预览"
               title="退出拆分预览"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[background-color,color,transform] duration-150 hover:bg-ink/[0.08] hover:text-ink active:scale-[0.94]"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[background-color,color,scale] duration-150 hover:bg-ink/[0.08] hover:text-ink active:scale-[0.96]"
             >
               <X size={24} />
             </button>
@@ -456,7 +447,7 @@ export function ScriptEditor({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onSplitModeChange(v)}
-                    className={`h-11 min-w-11 whitespace-nowrap rounded-full px-3.5 text-base font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] ${
+                    className={`h-11 min-w-11 whitespace-nowrap rounded-full px-3.5 text-base font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96] ${
                       active
                         ? 'bg-ink/[0.14] text-ink'
                         : 'text-text-muted hover:bg-ink/[0.06] hover:text-ink'
@@ -473,10 +464,9 @@ export function ScriptEditor({
               disabled={splitDisabled}
               onClick={() => {
                 setSplitPreview(false);
-                if (keepOriginal) onSave(script.id, title, content);
-                onSplit(content, { keepOriginal });
+                onSplit(content);
               }}
-              className={`ml-auto flex h-12 min-w-0 items-center justify-center rounded-full px-3 text-base font-semibold transition-[background-color,color,transform] duration-150 ${
+              className={`ml-auto flex h-12 min-w-0 items-center justify-center rounded-full px-3 text-base font-semibold transition-[background-color,color,scale] duration-150 ${
                 splitDisabled
                   ? 'bg-ink/[0.07] text-text-muted'
                   : 'bg-ink text-canvas hover:bg-ink/90 active:scale-[0.96]'
@@ -514,7 +504,7 @@ export function ScriptEditor({
                 type="button"
                 onClick={() => setFolderModalOpen(false)}
                 aria-label="关闭分组选择"
-                className="flex size-12 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
+                className="icon-action flex size-12 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-ink/10 hover:text-ink"
               >
                 <X size={24} />
               </button>
