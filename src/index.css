@@ -1217,6 +1217,9 @@ small {
   font-size: var(--text-section-title);
   font-weight: var(--weight-heading);
 }
+.settings-drawer h2:focus {
+  outline: none;
+}
 .adjust {
   padding: 0 4px 8px;
   overflow: auto;

@@ -11,6 +11,12 @@ const baseProps = {
 };
 
 describe('SettingsPanel', () => {
+  it('打开时聚焦面板标题，关闭按钮不自动获得焦点', () => {
+    render(<SettingsPanel {...baseProps} />);
+    expect(screen.getByRole('heading', { name: '提词设置' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: '关闭设置' })).not.toHaveFocus();
+  });
+
   it('open=false 时不渲染', () => {
     const { container } = render(<SettingsPanel {...baseProps} open={false} />);
     expect(container.querySelector('input[type="range"]')).toBeNull();

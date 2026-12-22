@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { X, AlignLeft, AlignCenter, AlignRight, PencilLine, RotateCcw } from 'lucide-react';
 import { Controls, Slider } from './Controls';
 import {
@@ -31,12 +31,16 @@ const ALIGN_OPTIONS: { value: TextAlign; Icon: typeof AlignLeft; label: string }
 ];
 
 export function SettingsPanel({ open, notice, settings, onChange, onClose, onEdit, onReset }: Props) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (open) headingRef.current?.focus({ preventScroll: true });
+  }, [open]);
   if (!open) return null;
   return (
     <Dialog label="提词设置" onClose={onClose} drawer>
       <div className="settings-drawer">
         <header className="row">
-          <h2>提词设置</h2>
+          <h2 ref={headingRef} tabIndex={-1}>提词设置</h2>
           <button className="icon" onClick={onClose} aria-label="关闭设置">
             <X />
           </button>

@@ -18,7 +18,10 @@ export function Dialog({ label, onClose, drawer = false, children }: {
     return () => {
       dialog.close();
       document.body.style.overflow = overflow;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // Background controls can remain inert until React finishes closing the dialog.
+      queueMicrotask(() => {
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+      });
     };
   }, []);
 
