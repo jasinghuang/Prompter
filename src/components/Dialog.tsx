@@ -15,6 +15,16 @@ export function Dialog({ label, onClose, drawer = false, children }: {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     dialog.showModal();
+    // Keep an input ready for typing; otherwise announce the dialog before its controls.
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement && dialog.contains(active) && active.matches('input, textarea, select'))) {
+      const heading = dialog.querySelector<HTMLElement>('h1, h2, h3, [role="heading"]');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.dataset.dialogHeading = '';
+      }
+      (heading ?? dialog).focus({ preventScroll: true });
+    }
     return () => {
       dialog.close();
       document.body.style.overflow = overflow;
@@ -29,6 +39,7 @@ export function Dialog({ label, onClose, drawer = false, children }: {
     <dialog
       ref={ref}
       aria-label={label}
+      tabIndex={-1}
       className={`modal-frame ${drawer ? 'is-drawer' : ''}`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}

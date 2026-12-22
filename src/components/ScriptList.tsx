@@ -632,14 +632,14 @@ export function ScriptList({ scripts, notice, filmedIds, highlightId, filter: fi
       {/* Move To Folder Sheet */}
       {movingId && (
         <Dialog label="移动到文件夹" onClose={() => setMovingId(null)}>
-          <div data-testid="folder-sheet" className="glass-surface relative flex max-h-[70vh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
+          <div data-testid="folder-sheet" className="folder-picker glass-surface relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 border-b border-ink/[0.06] px-6 py-4">
               <h3 className="flex items-center gap-2 text-section-title text-ink">
                 <Folder size={16} className="text-accent" />
                 {movingId === BATCH_MOVE ? `移动 ${selected.size} 篇到文件夹` : '移动到文件夹'}
               </h3>
             </header>
-            <div className="flex-1 space-y-0.5 overflow-y-auto p-2.5">
+            <div className="folder-options">
               <FolderOption
                 label="未分组"
                 active={movingId !== BATCH_MOVE && !scripts.find((s) => s.id === movingId)?.folder}
@@ -852,18 +852,14 @@ function FolderOption({ label, count, active, isNew, onClick }: {
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-control transition-[background-color,color,scale] duration-150 active:scale-[0.96] ${
-        active
-          ? 'bg-accent/[0.1] text-ink'
-          : 'hover:bg-ink/[0.08]'
-      }`}
+      aria-current={active ? 'true' : undefined}
+      title={label}
+      className={`folder-option${isNew ? ' new-folder' : ''}`}
     >
-      <span className={`flex min-w-0 items-center gap-2 ${isNew ? 'font-medium text-accent' : active ? 'font-semibold text-ink' : 'text-ink/75'}`}>
-        <span className="min-w-0 truncate">{label}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-2">
-        {count !== undefined && <span className="font-mono text-meta tabular-nums text-secondary">{count}</span>}
-        {active && <Check size={14} strokeWidth={2.5} className="text-accent" />}
+      <span className="folder-name">{label}</span>
+      <span className="folder-count">{count}</span>
+      <span className="folder-check">
+        {active && <Check size={16} aria-hidden="true" />}
       </span>
     </button>
   );

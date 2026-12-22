@@ -494,7 +494,7 @@ export function ScriptEditor({
       {/* Folder Picker Dialog */}
       {folderModalOpen && (
         <Dialog label="选择分组" onClose={() => setFolderModalOpen(false)}>
-          <div data-testid="editor-folder-sheet" className="surface-raised relative flex max-h-[72dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
+          <div data-testid="editor-folder-sheet" className="folder-picker surface-raised relative flex w-full max-w-sm flex-col overflow-hidden rounded-3xl border border-ink/[0.1]">
             <header className="shrink-0 flex items-center justify-between border-b border-ink/[0.06] px-6 py-4">
               <h3 className="flex items-center gap-2 text-section-title text-ink">
                 <Folder size={22} className="text-accent" />
@@ -510,19 +510,18 @@ export function ScriptEditor({
               </button>
             </header>
 
-            <div className="flex-1 space-y-0.5 overflow-y-auto p-2.5">
+            <div className="folder-options">
               <button
                 type="button"
                 onClick={() => {
                   onFolderChange(null);
                   setFolderModalOpen(false);
                 }}
-                className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-base transition-colors ${
-                  !folder ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
-                }`}
+                className="folder-option"
+                aria-current={!folder ? 'true' : undefined}
               >
-                <span>未分组</span>
-                {!folder && <Check size={14} strokeWidth={2.5} className="text-accent" />}
+                <span className="folder-name">未分组</span>
+                <span className="folder-check">{!folder && <Check size={16} aria-hidden="true" />}</span>
               </button>
 
               {folders.map((f) => {
@@ -535,12 +534,12 @@ export function ScriptEditor({
                       onFolderChange(f);
                       setFolderModalOpen(false);
                     }}
-                    className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-base transition-colors ${
-                      active ? 'bg-accent/[0.1] font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[0.08]'
-                    }`}
+                    className="folder-option"
+                    aria-current={active ? 'true' : undefined}
+                    title={f}
                   >
-                    <span className="truncate">{f}</span>
-                    {active && <Check size={14} strokeWidth={2.5} className="shrink-0 text-accent" />}
+                    <span className="folder-name">{f}</span>
+                    <span className="folder-check">{active && <Check size={16} aria-hidden="true" />}</span>
                   </button>
                 );
               })}
@@ -579,7 +578,7 @@ export function ScriptEditor({
                     setNewFolderOpen(true);
                   }}
                   aria-label="新建分组"
-                  className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-base font-medium text-accent transition-colors hover:bg-ink/[0.08]"
+                  className="folder-option new-folder"
                 >
                   <Plus size={20} />
                   <span>新建分组…</span>
